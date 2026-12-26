@@ -1,5 +1,9 @@
 (function (root) {
   'use strict';
+  // 与原有主题共用 category，等级只由编辑人员指定。
+  var kepuLevels = Object.freeze({
+    national: '国家级非遗', provincial: '省级非遗', municipal: '市级非遗', county: '县级非遗'
+  });
   var fields = {
     kbCustom: [], kbEdited: {}, kbDeleted: [], kepuCustom: [], kepuEdited: {}, kepuDeleted: [],
     dialectCustom: [], dialectDeleted: [], apiConfig: {}, workflowConfig: {}
@@ -178,7 +182,7 @@
     if (track.mediaType === 'audio' || (track.item && (track.item.mediaType === 'audio' || track.item.audioUrl))) return true;
     return /\.(mp3|wav|ogg|aac|m4a)(\?.*)?$/i.test(track.item && (track.item.videoUrl || track.item.audioUrl) || '');
   }
-  root.HeritageContent = { defaults: fields, validateBundle: validateBundle, record: record, safeUrl: safeUrl, reserved: reserved, canonical: canonical,
+  root.HeritageContent = { defaults: fields, kepuLevels: kepuLevels, validateBundle: validateBundle, record: record, safeUrl: safeUrl, reserved: reserved, canonical: canonical,
     comparable: comparable, rawComparable: rawComparable, contentCells: contentCells, setContentCell: setContentCell, cellHash: cellHash,
     mediaIdentity: mediaIdentity, mediaPath: mediaPath, prepareMediaRecord: prepareMediaRecord, prepareMediaBundle: prepareMediaBundle, isAudioTrack: isAudioTrack, plainText: plainText };
 })(globalThis);

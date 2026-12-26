@@ -23,7 +23,7 @@
 
   function pageImg(item) {
     var src = imageSource(item);
-    return src ? '<img class="dc-item-thumb" src="' + esc(src) + '" alt="' + esc(item.name) + '" loading="lazy">'
+    return src ? '<img class="dc-item-thumb' + (item.image && !item.imageCrop ? ' dc-item-photo' : '') + '" src="' + esc(src) + '" alt="' + esc(item.name) + '" loading="lazy">'
       : '<div class="dc-item-thumb dc-item-placeholder" aria-hidden="true">📖</div>';
   }
 
@@ -37,7 +37,9 @@
     var image = card.imageUrl || card.image;
     if (image) { value.image = image; value.imageCrop = false; }
     // A reused book-page URL must keep the exhibit it actually narrates.
-    var borrowed = window.DIANCANG.chapters.some(function (ch) {
+    var borrowed = Object.keys(window.QR_VIDEOS || {}).some(function (sheet) {
+      return window.QR_VIDEOS[sheet] === card.videoUrl && String(item.sheet) !== sheet;
+    }) || window.DIANCANG.chapters.some(function (ch) {
       return ch.items.some(function (other) { return other.id !== item.id && other.videoUrl && other.videoUrl === card.videoUrl; });
     });
     if (card.videoUrl && !borrowed && globalThis.HeritageContent.safeUrl(card.videoUrl, false)) value.videoUrl = card.videoUrl;
@@ -106,7 +108,7 @@
       '    <div class="dc-chapter-intro">' + esc(ch.intro) + '</div>' +
       '  </div>' +
       '</div>' +
-      '<div class="dc-items-grid" id="dcItemsGrid"></div>';
+      '<div class="dc-items-grid' + (ch.id === 'ch6' ? ' dc-products' : '') + '" id="dcItemsGrid"></div>';
 
     var grid = document.getElementById('dcItemsGrid');
     grid.innerHTML = ch.items.map(function (item, i) {
@@ -114,7 +116,7 @@
         pageImg(item) +
         '<div class="dc-item-name">' + esc(item.name) + '</div>' +
         (item.ipa ? '<div class="dc-item-ipa">' + esc(item.ipa) + '</div>' : '') +
-        '<div class="dc-item-preview">' + esc(item.desc.slice(0, 50)) + '…</div>' +
+        '<div class="dc-item-preview">' + esc(item.desc.slice(0, 50)) + (item.desc.length > 50 ? '…' : '') + '</div>' +
         '<div class="dc-item-more">查看详情 →</div>' +
         '</button>';
     }).join('');
@@ -135,7 +137,13 @@
 
     var imgHtml = '';
     var src = imageSource(item);
-    if (src) {
+    if (item.gallery) {
+      imgHtml = '<div class="dc-gallery">' + [item].concat(item.gallery).map(function (photo) {
+        var url = imageSource(photo);
+        return url ? '<figure><img src="' + esc(url) + '" alt="' + esc(item.name + ' · ' + photo.label) + '">' +
+          '<figcaption>' + esc(photo.label) + '</figcaption></figure>' : '';
+      }).join('') + '</div>';
+    } else if (src) {
       var caption = item.imageCaption || (item.science ? (item.imageCrop ? '《文化典藏》配图' : '科普配图 · ' + item.science.name) : '《文化典藏》第 ' + item.page + ' 页');
       imgHtml = '<img class="dc-detail-img' + (item.imageCrop ? ' dc-detail-photo' : '') + '" src="' + esc(src) + '" alt="' + esc(item.name) + '">' +
         '<div class="dc-detail-cite">' + esc(caption) + '</div>';
@@ -354,7 +362,7 @@
     listEl.innerHTML = hits.slice(0, 12).map(function (h, i) {
       return '<li><button class="dc-find-item" type="button" data-i="' + i + '">'
         + '<span class="dc-find-name">' + esc(h.item.name) + (h.item.videoUrl ? ' 🔊' : '') + '</span>'
-        + '<span class="dc-find-sub">' + esc(h.chapter) + ' · 第 ' + esc(h.item.page) + ' 页</span>'
+        + '<span class="dc-find-sub">' + esc(h.chapter) + (h.item.page ? ' · 第 ' + esc(h.item.page) + ' 页' : '') + '</span>'
         + '<span class="dc-find-sent">' + (h.sentence ? markTerm(h.sentence, q) : esc(h.item.desc || '')) + '</span>'
         + '</button></li>';
     }).join('');

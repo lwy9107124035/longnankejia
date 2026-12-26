@@ -722,7 +722,10 @@
               globalThis.HeritageContent.setContentCell(latest, change.key, value);
               catalog.hashes[change.key] = await globalThis.HeritageContent.cellHash(value, true);
               var field = change.key.split('/')[0];
-              if (catalog.counts[field] !== undefined) catalog.counts[field] += (change.value === null ? 0 : 1) - (previousValue == null ? 0 : 1);
+              // Empty collections are omitted from the initial record counts.
+              if (catalog.model === 'records-v1') {
+                catalog.counts[field] = (catalog.counts[field] || 0) + (change.value === null ? 0 : 1) - (previousValue == null ? 0 : 1);
+              }
               catalog.summaries = catalog.summaries.filter(function (key) { return key !== change.key; });
             }
             for (var update of data.updates) {
@@ -1091,7 +1094,17 @@
       }).join('\n\n科普补充｜');
       return [Object.assign({}, entry, { answer: answer, sources: kept })];
     });
-    return live.concat(entries);
+    // 典藏增补条目直接引用展品正文，不写入老师维护的科普或知识库。
+    var chapters = window.DIANCANG ? window.DIANCANG.chapters : [], exhibits = [];
+    chapters.forEach(function (chapter) {
+      chapter.items.forEach(function (item) {
+        if (!item.includeInAnswers) return;
+        exhibits.push({ id: item.id, title: item.name, aliases: item.aliases || [], answer: item.text,
+          keywords: [item.name].concat(item.aliases || []),
+          sources: [{ title: '典藏 · ' + item.name, url: '#/diancang?item=' + encodeURIComponent(item.id) }] });
+      });
+    });
+    return live.concat(exhibits, entries);
   }
 
   function addEntry(entry, creatorInfo) {

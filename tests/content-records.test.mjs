@@ -114,6 +114,26 @@ test('staging failure or a concurrent legacy edit cannot switch the live manifes
   assert.equal(await recordsManifest(backend.db), null);
 });
 
+test('first classified card in an empty catalog increments once and reclassification preserves its count', async t => {
+  const backend = setup(t), bearer = await login(backend);
+  await migrateRecordStorage(backend.db, { value: structuredClone(schema.defaults), revision: 0 });
+  const { store } = setupEnvironment(backend);
+  store.saveSession({ bearer, role: 'super_admin', name: 'test', tokenId: '', expiresAt: Date.now() + 3600000 });
+  await store.syncWithCloud();
+  assert.equal(store.getContentCount('kepuCustom'), 0);
+  const card = store.addHeritageCard({ name: '非遗项目', category: 'craft', detail: '原正文' });
+  assert.equal(await store.flushPending(), true);
+  assert.equal(store.getContentCount('kepuCustom'), 1);
+  const version = store.getEditVersion('kepu', card.id);
+  store.updateHeritageCard(card.id, { ...card, category: 'municipal' }, version);
+  assert.equal(await store.flushPending(), true);
+  assert.equal(store.getContentCount('kepuCustom'), 1);
+  const saved = (await loadContentState(backend.db)).value.kepuCustom;
+  assert.equal(saved.length, 1);
+  assert.equal(saved[0].category, 'municipal');
+  assert.equal(saved[0].detail, '原正文');
+});
+
 test('paged Store loads details on demand, preserves other records and recovers an ambiguous acknowledgement', async t => {
   const backend = setup(t), bearer = await login(backend);
   const content = structuredClone(schema.defaults); content.auditLogs = [];

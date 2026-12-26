@@ -542,7 +542,7 @@ def check_hometown_map():
     orphan = sorted(c for c in used if not has_rule(css, c))
     if orphan:
         fail("家乡面板这些类名在样式表里没有规则（会退回浏览器默认样式）：%s" % "、".join(orphan))
-    # 点位的三种类型（县城/乡镇/文保点）各自的配色也得在，否则点会全是同一个颜色
+    # 乡镇与重点资源各自的配色也得在，否则点会全是同一个颜色
     kinds = {p.get("kind") for p in places if p.get("kind")}
     miss_kind = sorted("hm-kind-" + k for k in kinds if not has_rule(css, "hm-kind-" + k))
     if miss_kind:
@@ -677,11 +677,12 @@ def check_video_attribution():
         fail("这些展品的讲解视频不是印在它那一页上的码：%s"
              % "、".join("%s(sheet %s)←码在 sheet %s"
                          % (x["name"], x["sheet"], sheet_of_id.get(x["vid"])) for x in wrong))
-    orphan = [p for p, i in id_of_page.items()
-              if not any(x["sheet"] == p and x["vid"] for x in items)]
-    if orphan:
-        fail("qr-content 里这些页的码没有展品在挂：%s（sheet 对不上或漏挂）"
-             % "、".join(str(p) for p in sorted(orphan)))
+    # 原书二维码留档。芋羹做法已修订，另两道菜已从典藏撤下。
+    archived = {30: '芋汇', 33: '黄元米果', 41: '三及第'}
+    unused = {p: qr[str(p)]["exhibit"] for p in id_of_page
+              if not any(x["sheet"] == p and x["vid"] for x in items)}
+    if unused != archived:
+        fail("未挂载的讲解与撤下清单不符：%r，预期 %r" % (unused, archived))
     for page, v in qr.items():
         owner = next((x["bookName"] for x in items if x["sheet"] == int(page)), None)
         if owner and v.get("exhibit") != owner:

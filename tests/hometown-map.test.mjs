@@ -112,6 +112,10 @@ test('东江镇保留旧称检索，地点介绍与典藏引文分别标注', ()
   window.Hometown.select(window.Hometown.places().find((p) => p.name === '临塘乡'));
   assert.match(text.innerHTML, /——地点介绍/);
   assert.doesNotMatch(text.innerHTML, /——龙南文保与地方志收录/);
-  assert.match(map.innerHTML, /重点文保 8/);
-  assert.match(map.innerHTML, /重点文保（全域60余处）/);
+  assert.match(map.innerHTML, /乡镇 14/);
+  assert.match(map.innerHTML, /重点资源 8/);
+  assert.match(map.innerHTML, /hm-legend-site">重点资源<\/span>/);
+  assert.doesNotMatch(map.innerHTML, />城区|>重点文保|hm-kind-seat|data-kind="seat"/);
+  assert.equal(window.Hometown.places().find(p => p.name === '龙南镇').kind, 'town');
+  assert.match(map.innerHTML, /龙南镇<\/span><small>乡镇<\/small>/);
 });

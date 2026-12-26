@@ -230,6 +230,7 @@ async function run() {
   if (ONLY.length) {
     // 7c / 7d / 4e 各节只依赖冷启动后的 DOM（面板元素一直在文档里），可以单独跑
     await page.evaluate(`document.querySelector('[data-panel="panelDiancang"]').click()`);
+    if (ONLY.includes('7')) await sectionDiancang();
     if (ONLY.includes('7c')) await sectionDcFind();
     if (ONLY.includes('7d')) await sectionHometown();
     if (ONLY.includes('4e')) { await page.evaluate(`document.querySelector('[data-panel="panelChat"]').click()`); await sectionVoice(); }
@@ -240,6 +241,7 @@ async function run() {
     if (ONLY.includes('security-audit') || ONLY.includes('security-regression')) await runSecurityRegression({ page, Page, BASE, CDP_PORT, ROOT, check, until, reloadPage, shot });
     if (ONLY.includes('collaboration') || ONLY.includes('collaboration-recheck')) await runCollaborationRegression({ page, Page, BASE, CDP_PORT, ROOT, check, until, reloadPage, shot });
     if (ONLY.includes('admin')) await sectionAdminDevices();
+    if (ONLY.includes('dialect')) await sectionDialect();
     if (ONLY.includes('rhyme')) await sectionRhyme();
     if (ONLY.includes('dialogue')) await sectionConversation();
     return { passed, failed, results };
@@ -819,6 +821,8 @@ await page.evaluate(`(() => { window.fetch = window.__origFetch;
     }
   }
 
+  await sectionDiancang();
+  async function sectionDiancang() {
   console.log('\n7. 典藏 panel');
   await page.evaluate(`document.querySelector('[data-panel="panelDiancang"]').click()`);
   check('chapter tabs rendered', await until(page, `document.querySelectorAll('#dcTabs .dc-tab').length > 0`));
@@ -843,29 +847,17 @@ await page.evaluate(`(() => { window.fetch = window.__origFetch;
   check('详情展示《文化典藏》原文全文而非摘要',
     detailText.book > 120 && detailText.shown === detailText.book,
     JSON.stringify(detailText));
-  // 配图必须走 sheet（PDF 第几张），印刷页码 page 只用于给读者引用
+  // 用仍然引用书页的展品核对 PDF 页序，科普配图有自己的来源。
   const cited = await page.evaluate(`(() => {
-    const it = window.DIANCANG.chapters.flatMap(c => c.items).find(i => i.sheet && i.page && i.sheet !== i.page);
-    if (!it) return { skip: true };
-    const img = document.querySelector('#dcDetailBody img');
-    return { name: it.name, page: it.page, sheet: it.sheet,
-             srcIsSheet: img ? img.getAttribute('src').indexOf(String(it.sheet).padStart(2, '0')) > -1 : false };
+    const it = window.DIANCANG.chapters.flatMap(c => c.items)
+      .find(i => i.sheet && i.page && i.sheet !== i.page && !i.image && !i.science && !i.imageCrop);
+    document.getElementById('dcDetailClose').click();
+    window.Diancang.openItem(it.id);
+    return { page: it.page, sheet: it.sheet, src: document.querySelector('#dcDetailBody img').getAttribute('src'),
+      caption: document.querySelector('#dcDetailBody .dc-detail-cite').textContent };
   })()`);
-  if (!cited.skip) {
-    await page.evaluate(`document.getElementById('dcDetailClose').click()`);
-    await page.evaluate(`(() => {
-      const it = window.DIANCANG.chapters.flatMap(c => c.items).find(i => i.sheet && i.page && i.sheet !== i.page);
-      const ch = window.DIANCANG.chapters.findIndex(c => c.items.indexOf(it) > -1);
-      document.querySelectorAll('#dcTabs .dc-tab')[ch].click();
-      document.querySelectorAll('#dcContent .dc-item-card')[window.DIANCANG.chapters[ch].items.indexOf(it)].click();
-    })()`);
-    const srcSheet = await until(page, `(() => { const it = window.DIANCANG.chapters.flatMap(c => c.items).find(i => i.sheet && i.page && i.sheet !== i.page);
-      const img = document.querySelector('#dcDetailBody img');
-      return img && it && img.getAttribute('src').indexOf(String(it.sheet).padStart(2, '0')) > -1; })()`, 6000);
-    check('配图用的是 PDF 页序而不是印刷页码', srcSheet, JSON.stringify(cited));
-    const cite = await page.evaluate(`(document.querySelector('.dc-detail-cite')||{}).textContent||''`);
-    check('详情标注了书内印刷页码供引用', /第\s*\d+\s*页/.test(cite), cite);
-  }
+  check('配图用的是 PDF 页序而不是印刷页码', cited.src === 'assets/pdf-imgs/page-' + String(cited.sheet).padStart(2, '0') + '.jpg', cited.src);
+  check('详情标注了书内印刷页码供引用', cited.caption.includes('第 ' + cited.page + ' 页'), cited.caption);
   await shot(page, '04-diancang');
   await page.evaluate(`document.getElementById('dcDetailClose').click()`);
   check('exhibit detail closes', await until(page, `document.getElementById('dcDetailMask').hidden`));
@@ -895,15 +887,55 @@ await page.evaluate(`(() => { window.fetch = window.__origFetch;
   await page.evaluate(`document.getElementById('dcDetailClose').click()`);
   check('回到典藏列表', await until(page, `document.getElementById('dcDetailMask').hidden`));
 
+  }
+
   async function sectionDcFind() {
   console.log('\n7c. 典藏检索：输入关键词就定位到讲它的展品');
   // 检索挂在典藏而不是方言库：观众打的词很可能压根没有录音，但正文一定在这本书里。
+  await page.evaluate(`document.querySelector('[data-panel="panelDiancang"]').click();
+    document.querySelector('#dcTabs [data-id="ch6"]').click()`);
+  const products = await page.evaluate(`(async () => {
+    const images = [...document.querySelectorAll('#dcItemsGrid img')];
+    await Promise.all(images.map(img => { img.loading = 'eager'; return img.decode(); }));
+    return images.length === 10 && images.every(img => img.naturalWidth && getComputedStyle(img).objectFit === 'contain');
+  })()`, true);
+  check('文创十组产品的缩略图都能完整显示', products);
+  await page.evaluate(`document.getElementById('dcTabs').scrollIntoView({block:'start',behavior:'instant'});
+    window.scrollBy(0, -document.querySelector('.header').offsetHeight - 8)`);
+  await shot(page, '04-creative');
+  await page.evaluate(`document.querySelectorAll('#dcItemsGrid button')[2].click()`);
+  check('织带详情展示四张实物图片', await until(page, `(() => {
+    const photos = [...document.querySelectorAll('#dcDetailBody .dc-gallery img')];
+    return photos.length === 4 && photos.every(img => img.complete && img.naturalWidth);
+  })()`));
+  await shot(page, '04-ribbons');
+  await page.evaluate(`document.getElementById('dcDetailClose').click();
+    document.querySelector('#dcTabs [data-id="ch4"]').click();
+    window.Diancang.openItem('龙南芋羹')`);
+  check('芋羹只展示菜品照片和专家修订正文', await until(page, `(() => {
+    const body = document.getElementById('dcDetailBody'), photo = body.querySelector('img');
+    return photo.complete && photo.naturalWidth && getComputedStyle(photo).objectFit === 'cover'
+      && photo.clientHeight < photo.clientWidth * 0.6 && /盐.*青菜/.test(body.textContent)
+      && !/豆类|糖|甜/.test(body.textContent) && !body.querySelector('#dcPlayBtn');
+  })()`));
+  await shot(page, '04-taro');
+  await page.evaluate(`document.getElementById('dcDetailClose').click();
+    document.getElementById('dcItemsGrid').querySelectorAll('img').forEach(img => { img.loading = 'eager'; })`);
+  check('美食展品的配图全部加载', await until(page, `[...document.querySelectorAll('#dcItemsGrid img')].every(img => img.complete && img.naturalWidth)`));
+  await shot(page, '04-food');
+  await page.evaluate(`
+    document.getElementById('dcQuery').value='灰水粄'; document.getElementById('dcFindBtn').click()`);
+  check('新增展品检索不显示空页码', await page.evaluate(`(() => {
+    const label = document.querySelector('#dcFindList .dc-find-sub');
+    return label && label.textContent.includes('常味道') && !label.textContent.includes('页');
+  })()`));
+  await page.evaluate(`document.getElementById('dcQuery').value=''; document.getElementById('dcFindBtn').click()`);
   const s1 = await page.evaluate(`(() => {
-    const r = window.Diancang.search('黄元米果');
+    const r = window.Diancang.search('灰水粄');
     return { n: r.length, top: r[0] && r[0].item.name, sent: r[0] && r[0].sentence };
   })()`);
-  check('打展品全名，第一条就是它本身', s1.n >= 1 && s1.top === '黄元米果', JSON.stringify(s1).slice(0, 70));
-  check('每条命中带回到底是哪句话说了它', !!s1.sent && s1.sent.indexOf('黄元米果') > -1,
+  check('打展品全名，第一条就是它本身', s1.n >= 1 && s1.top === '灰水粄', JSON.stringify(s1).slice(0, 70));
+  check('每条命中带回到底是哪句话说了它', !!s1.sent && s1.sent.indexOf('灰水粄') > -1,
     String(s1.sent).slice(0, 34));
   // 只验"第一条是谁"太依赖数据顺序；名字命中比正文顺带提到高多少分才是这件事的关键
   const g1 = await page.evaluate(`(() => {
@@ -959,7 +991,7 @@ await page.evaluate(`(() => { window.fetch = window.__origFetch;
   // 键盘回车与空输入：先清空，否则上一次的结果会让"回车触发"这条白过
   await page.evaluate(`(() => { const i = document.getElementById('dcQuery'); i.value = '';
     document.getElementById('dcFindBtn').click(); })()`);
-  await page.evaluate(`(() => { const i = document.getElementById('dcQuery'); i.value = '米果';
+  await page.evaluate(`(() => { const i = document.getElementById('dcQuery'); i.value = '捶鱼';
     i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); })()`);
   check('回车等同点按钮', await until(page,
     `document.getElementById('dcFindHint').textContent.indexOf('命中') > -1
@@ -1021,8 +1053,8 @@ await page.evaluate(`(() => { window.fetch = window.__origFetch;
     const cs = (el, p) => (el ? getComputedStyle(el).getPropertyValue(p) : '');
     const box = q('#hmMap svg') ? q('#hmMap svg').getBoundingClientRect() : { width: 0, height: 0 };
     return { fill: cs(q('#hmMap .hm-land'), 'fill'), stroke: cs(q('#hmMap .hm-land'), 'stroke'),
-             dot: cs(q('#hmMap .hm-dot'), 'fill'), seat: cs(q('#hmMap .hm-kind-seat'), 'fill'),
-             town: cs(q('#hmMap .hm-kind-town'), 'fill'),
+             site: cs(q('#hmMap .hm-dot.hm-kind-site'), 'fill'),
+             town: cs(q('#hmMap .hm-dot.hm-kind-town'), 'fill'),
              halo: cs(q('#hmMap .hm-label'), 'paint-order'),
              cursor: cs(q('#hmMap .hm-place'), 'cursor'),
              mapBg: cs(document.getElementById('hmMap'), 'background-color'),
@@ -1031,9 +1063,23 @@ await page.evaluate(`(() => { window.fetch = window.__origFetch;
   check('县界有填充色而不是 SVG 默认的黑',
     !!styled.fill && styled.fill !== 'rgb(0, 0, 0)' && /240, 246, 243/.test(styled.fill), styled.fill);
   check('县界描边用主色', /47, 93, 80/.test(styled.stroke), styled.stroke);
-  check('三种点位类型各有配色',
-    [styled.dot, styled.town, styled.seat].every((c) => c && c !== 'rgb(0, 0, 0)')
-      && styled.seat !== styled.dot, [styled.dot, styled.town, styled.seat].join(' / '));
+  check('乡镇和重点资源使用不同配色',
+    [styled.town, styled.site].every((c) => c && c !== 'rgb(0, 0, 0)')
+      && styled.site !== styled.town, [styled.town, styled.site].join(' / '));
+  const filters = await page.evaluate(`(() => {
+    const show = kind => {
+      document.querySelector('#hmMap [data-kind="' + kind + '"]').click();
+      return [...document.querySelectorAll('#hmMap .hm-place-link:not([hidden]) span')].map(el => el.textContent);
+    };
+    return { towns: show('town'), sites: show('site'), all: show('all') };
+  })()`);
+  await page.evaluate(`document.getElementById('hmMap').scrollIntoView({block:'start',behavior:'instant'});
+    window.scrollBy(0, -document.querySelector('.header').offsetHeight - 8)`);
+  await until(page, `getComputedStyle(document.getElementById('panelHometown')).opacity==='1'`);
+  await shot(page, '09-townships');
+  check('龙南镇只出现在乡镇和全部，重点资源仍为八处',
+    filters.towns.length === 14 && filters.towns.includes('龙南镇') && filters.sites.length === 8
+      && !filters.sites.includes('龙南镇') && filters.all.length === 22);
   check('地名标签带描边底色，压在线上也读得清', /stroke/.test(styled.halo), styled.halo || '无');
   check('点位显示为可点（cursor: pointer）', styled.cursor === 'pointer', styled.cursor);
   check('地图容器有自己的底色', styled.mapBg && styled.mapBg !== 'rgba(0, 0, 0, 0)', styled.mapBg);
@@ -1278,9 +1324,23 @@ await page.evaluate(`(() => { window.fetch = window.__origFetch;
       await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
       await page.evaluate(`document.querySelector(${JSON.stringify('[data-edit-kepu="' + ids[0] + '"]')}).click()`);
       check('编辑表单等待完整正文读取后打开', await until(page, `!!document.getElementById('kpDetail')`));
-      await page.evaluate(`document.getElementById('kpDetail').value='编辑只更新当前卡片'; document.getElementById('kpSaveBtn').click()`);
+      check('前后台保留四种主题并增加四个非遗级别', await page.evaluate(`(() => {
+        const opts = [...document.getElementById('kpCategory').options];
+        const pills = [...document.querySelectorAll('#heritageCatPills [data-cat]')];
+        return opts.map(o => o.value).join() === 'craft,arch,folk,food,national,provincial,municipal,county'
+          && pills.map(p => p.dataset.cat).join() === 'all,custom,' + opts.map(o => o.value).join()
+          && opts.slice(-4).map(o => o.text).join() === '国家级非遗,省级非遗,市级非遗,县级非遗'
+          && pills.slice(-4).every((p,i) => p.textContent === opts[4+i].text);
+      })()`));
+      await page.evaluate(`document.getElementById('kpCategory').value='county';
+        document.getElementById('kpDetail').value='编辑只更新当前卡片'; document.getElementById('kpSaveBtn').click()`);
       await until(page, `document.getElementById('kepuForm').style.display==='none'`);
       check('编辑不增添副本，另一条不受影响', (await count(ids[0])) === 1 && await page.evaluate(`window.Store.getHeritageCards().find(c=>c.id===${JSON.stringify(ids[0])}).detail==='编辑只更新当前卡片' && window.Store.getHeritageCards().find(c=>c.id===${JSON.stringify(ids[1])}).detail==='新增与删除重复反馈核验'`));
+      await page.evaluate(`document.querySelector('#heritageCatPills [data-cat="county"]').click()`);
+      check('手动归入县级非遗后游客端只列出该卡片', await until(page, `
+        document.querySelectorAll('#heritageGrid .h-card').length===1 &&
+        document.querySelector('#heritageGrid .h-name').textContent===${JSON.stringify(names[0])}`));
+      await page.evaluate(`document.querySelector('#heritageCatPills [data-cat="all"]').click()`);
       await page.evaluate(`window.confirm=()=>true; document.querySelector(${JSON.stringify('[data-del-kepu="' + ids[0] + '"]')}).click()`);
       const deleted = { saved: await savedCount(ids[0]), listed: await count(ids[0]), otherSaved: await savedCount(ids[1]), otherListed: await count(ids[1]) };
       check('删除只移除选中的一条，保留另一条', deleted.saved === 0 && deleted.listed === 0 && deleted.otherSaved === 1 && deleted.otherListed === 1, JSON.stringify(deleted));
@@ -1288,6 +1348,19 @@ await page.evaluate(`(() => { window.fetch = window.__origFetch;
       check('删除两条后恢复原有卡片数量', await page.evaluate(`window.Heritage.list().length===${baseCount} && document.querySelectorAll('#kepuList [data-del-kepu]').length===${baseCount}`));
       await reloadPage(page); await openKepu();
       check('删除后刷新不会重新出现', (await count(ids[0])) === 0 && (await count(ids[1])) === 0);
+      await page.send('Emulation.setDeviceMetricsOverride', { width: 420, height: 900, deviceScaleFactor: 2, mobile: true });
+      await page.evaluate(`window.Admin.close(); document.querySelector('[data-panel="panelHeritage"]').click()`);
+      await until(page, `document.getElementById('heritageCatPills').clientWidth > 0 &&
+        getComputedStyle(document.getElementById('panelHeritage')).opacity==='1'`);
+      await page.evaluate(`document.querySelector('#heritageCatPills [data-cat="county"]').click()`);
+      check('手机横滑分类栏可以完整显示县级非遗', await until(page, `(() => {
+        const pills = document.getElementById('heritageCatPills');
+        const last = pills.querySelector('[data-cat="county"]').getBoundingClientRect();
+        return pills.scrollLeft > 0 && last.right <= pills.getBoundingClientRect().right + 1;
+      })()`));
+      await shot(page, '02-heritage-levels');
+      await page.evaluate(`document.querySelector('#heritageCatPills [data-cat="all"]').click()`);
+      await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
     } finally {
       await page.evaluate(`window.Store.importFullBundle(${JSON.stringify(backup)}); window.Store.syncWithCloud()`, true);
       await page.evaluate(`window.Admin.close()`);
@@ -1469,6 +1542,8 @@ await page.evaluate(`(() => { window.fetch = window.__origFetch;
   check('连点后停在正确的面板', active === last, active + ' (expected ' + last + ')');
   check('连点后页面仍可交互', await until(page, `document.querySelector('#${last} .dc-tab, #${last} .h-card, #${last} .msg, #${last} .c3d-item')`));
 
+  await sectionDialect();
+  async function sectionDialect() {
   console.log('\n9b2. 路由与方言语音库');
   await page.evaluate(`document.querySelector('[data-panel="viewDialect"]').click()`);
   check('点方言 Tab 会写进地址栏',
@@ -1477,12 +1552,16 @@ await page.evaluate(`(() => { window.fetch = window.__origFetch;
     await until(page, `document.querySelector('.tab-panel.active').id === 'viewDialect'`));
   const dlCount = await page.evaluate(`document.querySelectorAll('#dlTracks .dl-track').length`);
   const dataVids = await page.evaluate(`window.Diancang.videoExhibits().length`);
-  check('语音库列出全部真实讲解条目', dlCount === dataVids && dlCount >= 14, dlCount + ' / ' + dataVids);
+  check('语音库列出全部真实讲解条目', dlCount === dataVids && dlCount >= 11, dlCount + ' / ' + dataVids);
   await page.evaluate(`document.querySelectorAll('#dlTracks .dl-track')[0].click()`);
   check('点一条后正在播放区更新', await until(page,
     `document.getElementById('dlNowName').textContent === window.Diancang.videoExhibits()[0].item.name`));
   check('点一条后挂出讲解页并可在新窗口打开', await until(page,
-    `!!document.querySelector('#dlFrame iframe[src]') && !!document.querySelector('#dlFrame a.dl-open')`));
+    `(() => {
+      const link = document.querySelector('#dlFrame a.media-source-link[target="_blank"]');
+      const frame = document.querySelector('#dlFrame iframe[src]');
+      return link && frame && link.href === frame.src && link.href === window.Diancang.videoExhibits()[0].item.videoUrl;
+    })()`));
   check('当前曲目在列表里高亮', await until(page,
     `!!document.querySelector('#dlTracks .dl-track.is-active')`));
 
@@ -1492,6 +1571,8 @@ await page.evaluate(`(() => { window.fetch = window.__origFetch;
     await page.evaluate(`window.Dialect.count()`) + ' / ' + dataVids);
   check('方言面板不再自带一套视频检索', await page.evaluate(
     `!document.getElementById('dlQuery') && !document.getElementById('dlSentence')`));
+
+  }
 
   async function sectionRhyme() {
     console.log('\n9b2a. 月光光真实音频播放');
@@ -1622,13 +1703,14 @@ await page.evaluate(`(() => { window.fetch = window.__origFetch;
     return {
       intro: names(d.findRelatedVideos('你们在做什么', intro)),
       song: names(d.findRelatedVideos('客家童谣是什么？', '客家童谣里常唱到采茶戏的调子')),
-      soup: names(d.findRelatedVideos('龙南有什么好吃的', '这道菜叫三及第汤，寓意连中三元')),
+      snack: names(d.findRelatedVideos('龙南有什么好吃的', '仙水冻是客家消暑小吃')),
+      removed: names(d.findRelatedVideos('三及第、黄元米果、龙南芋羹')),
       none: names(d.findRelatedVideos('围屋长什么样', '围屋是中轴对称的城堡式建筑'))
     };
   })()`);
   check('自我介绍里不挂视频', strict.intro.length === 0, JSON.stringify(strict.intro));
   check('挂出来的都是答复真点过名的展品',
-    strict.song.indexOf('采茶戏') > -1 && strict.soup.indexOf('三及第') > -1
+    strict.song.indexOf('采茶戏') > -1 && strict.snack.indexOf('仙水冻') > -1 && strict.removed.length === 0
     && strict.none.length === 0, JSON.stringify(strict));
 
   // 兜底答复走的是 attachVideos 里 result.fallback 那一行守卫。这里不配断言：

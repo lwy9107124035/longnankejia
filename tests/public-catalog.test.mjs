@@ -30,6 +30,33 @@ function holdFirstRead(db, matches) {
 }
 const catalog = '/api/admin/sync?format=pages';
 
+test('heritage level filters only return explicitly classified cards across pages', async t => {
+  const backend = createAdminBackend(); t.after(() => backend.close());
+  backend.sqlite.exec(fs.readFileSync(new URL('../migrations/admin/0002_content_records.sql', import.meta.url), 'utf8'));
+  const content = structuredClone(globalThis.HeritageContent.defaults);
+  const levels = ['national', 'provincial', 'municipal', 'county'];
+  const topics = ['craft', 'arch', 'folk', 'food'];
+  content.kepuCustom = [{ id: 'legacy', name: '国家级非遗传统技艺', detail: '没有明确分类' },
+    ...[...levels, ...topics].map(category => ({ id: 'card-' + category, name: category, category })),
+    ...Array.from({ length: 50 }, (_, i) => ({ id: 'national-' + i, name: '分级项目' + i, category: 'national' }))];
+  await migrateRecordStorage(backend.db, { value: content, revision: 0 });
+  const page = (category, cursor = '') => backend.fetchApi('/api/admin/sync?' + new URLSearchParams({
+    format: 'records', field: 'kepuCustom', summary: '1', category, cursor
+  }));
+  for (const category of levels) {
+    const first = await (await page(category)).json();
+    assert.equal(first.total, category === 'national' ? 51 : 1);
+    const rows = first.cursor ? first.rows.concat((await (await page(category, first.cursor)).json()).rows) : first.rows;
+    assert.equal(new Set(rows.map(row => row.key)).size, first.total);
+    assert.ok(rows.every(row => row.value.category === category));
+  }
+  for (const topic of topics) {
+    const result = await (await page(topic)).json();
+    assert.deepEqual(result.rows.map(row => row.value.id).sort(), ['card-' + topic, 'legacy']);
+  }
+  assert.equal((await page('unknown')).status, 400);
+});
+
 function holdFirstBatch(db) {
   const batch=db.batch.bind(db);let release,entered,held=false;
   const gate=new Promise(resolve=>{release=resolve;}),started=new Promise(resolve=>{entered=resolve;});

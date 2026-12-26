@@ -710,6 +710,15 @@
       var rightBtn = document.getElementById('heritagePillRight');
 
       if (pills) {
+        var levels = globalThis.HeritageContent.kepuLevels;
+        Object.keys(levels).forEach(function (key) {
+          var button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'h-cat-pill';
+          button.setAttribute('data-cat', key);
+          button.textContent = levels[key];
+          pills.appendChild(button);
+        });
         setupPillScroller(pills, leftBtn, rightBtn);
       }
 

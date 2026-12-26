@@ -768,6 +768,12 @@
 
   /* ==================== 2. 科普模块动态管理 ==================== */
   var kepuCurSource = 'all';
+  var kepuCategories = Object.assign({
+    craft: '🧶 传统技艺',
+    arch: '🏯 建筑聚落',
+    folk: '🏮 民俗曲艺',
+    food: '🍲 客家美食'
+  }, globalThis.HeritageContent.kepuLevels);
   var listPages = {};
   function listSlice(rows, key) {
     if (!window.Store.getCatalog().model) return rows;
@@ -885,14 +891,8 @@
         ? '<span class="admin-badge admin-badge-custom">自定义</span>' + (c.creatorName ? '<span class="admin-creator-tag">👤 ' + esc(c.creatorName) + '</span>' : '')
         : '<span class="admin-badge admin-badge-default">内置</span>';
 
-      var catMap = {
-        craft: '🧶 传统技艺',
-        arch: '🏯 建筑聚落',
-        folk: '🏮 民俗曲艺',
-        food: '🍲 客家美食'
-      };
-      var catBadge = c.category && catMap[c.category]
-        ? '<span style="font-size:10px;margin-left:4px;padding:1px 5px;background:#F0F4F8;color:#4A5568;border-radius:3px">' + catMap[c.category] + '</span>'
+      var catBadge = Object.prototype.hasOwnProperty.call(kepuCategories, c.category)
+        ? '<span style="font-size:10px;margin-left:4px;padding:1px 5px;background:#F0F4F8;color:#4A5568;border-radius:3px">' + kepuCategories[c.category] + '</span>'
         : '';
 
       var mediaBadges = '';
@@ -1098,10 +1098,9 @@
       '    <div style="width:130px">' +
       '      <label class="admin-label">所属板块 *</label>' +
       '      <select id="kpCategory" class="admin-select" style="height:38px;padding:4px 8px">' +
-      '        <option value="craft"' + (initialCat === 'craft' ? ' selected' : '') + '>🧶 传统技艺</option>' +
-      '        <option value="arch"' + (initialCat === 'arch' ? ' selected' : '') + '>🏯 建筑聚落</option>' +
-      '        <option value="folk"' + (initialCat === 'folk' ? ' selected' : '') + '>🏮 民俗曲艺</option>' +
-      '        <option value="food"' + (initialCat === 'food' ? ' selected' : '') + '>🍲 客家美食</option>' +
+      Object.keys(kepuCategories).map(function (key) {
+        return '<option value="' + key + '"' + (initialCat === key ? ' selected' : '') + '>' + kepuCategories[key] + '</option>';
+      }).join('') +
       '      </select>' +
       '    </div>' +
       '    <div style="width:80px">' +

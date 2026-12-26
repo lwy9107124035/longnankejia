@@ -376,8 +376,12 @@ export async function pageRecordSnapshot(db, manifest, { field, cursor = '', lim
   } else clause += " AND value!='null'";
   if (query) { clause += " AND value LIKE ? ESCAPE '\\'"; params.push('%' + query.replace(/[\\%_]/g, '\\$&') + '%'); }
   if (category) {
-    if (!['craft', 'arch', 'food', 'folk'].includes(category)) throw new RecordError(400, 'INVALID_CATEGORY', '分类不正确');
-    clause += " AND (json_extract(value,'$.category')=? OR json_extract(value,'$.category') IS NULL)"; params.push(category);
+    const level = Object.hasOwn(schema.kepuLevels, category);
+    if (!level && !['craft', 'arch', 'food', 'folk'].includes(category)) throw new RecordError(400, 'INVALID_CATEGORY', '分类不正确');
+    // Only the legacy topics infer matches from unclassified names and tags.
+    clause += level ? " AND json_extract(value,'$.category')=?"
+      : " AND (json_extract(value,'$.category')=? OR json_extract(value,'$.category') IS NULL)";
+    params.push(category);
   }
   if (media) {
     if (field !== 'dialectCustom' || !['audio', 'video'].includes(media)) throw new RecordError(400, 'INVALID_MEDIA_FILTER', '媒体分类不正确');

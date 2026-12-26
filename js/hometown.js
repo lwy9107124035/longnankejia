@@ -120,7 +120,7 @@
   function render() {
     var proj = projector();
     var svg = ['<svg viewBox="0 0 ' + W + ' ' + H + '" class="hm-svg" role="group" '
-      + 'aria-label="龙南市家乡地图，展现全域乡镇与核心客家文保名胜">'];
+      + 'aria-label="龙南市家乡地图，展现全域乡镇与重点资源">'];
     svg.push('<g class="hm-world" transform="translate(0 0) scale(1)">');
     svg.push('<path class="hm-land" d="' + outlinePath(proj) + '"></path>');
     var graticule=[];
@@ -144,7 +144,7 @@
         + '" x2="' + d.x.toFixed(1) + '" y2="' + (d.y - 6).toFixed(1) + '"></line>'
         + '<circle class="hm-hit" cx="' + d.x.toFixed(1) + '" cy="' + d.y.toFixed(1) + '" r="28" aria-hidden="true"></circle>'
         + '<circle class="hm-dot hm-kind-' + esc(p.kind) + '" cx="' + d.x.toFixed(1) + '" cy="' + d.y.toFixed(1)
-        + '" r="' + (p.kind === 'seat' ? 7 : 5) + '"></circle>'
+        + '" r="5"></circle>'
         + '</g>');
     });
     var meanLat=(data.bbox[1]+data.bbox[3])/2;
@@ -161,22 +161,21 @@
       + '<div class="hm-filter" role="group" aria-label="筛选地点">'
       + '<button type="button" data-kind="all" class="is-active">全部 ' + data.places.length + '</button>'
       + '<button type="button" data-kind="town">乡镇 ' + countKind('town') + '</button>'
-      + '<button type="button" data-kind="seat">城区 ' + countKind('seat') + '</button>'
-      + '<button type="button" data-kind="site" title="龙南全域现有60余处各级文保单位与保护点，地图精选典藏重点收录名胜">重点文保 ' + countKind('site') + '</button></div>'
+      + '<button type="button" data-kind="site">重点资源 ' + countKind('site') + '</button></div>'
       + '<div class="hm-place-list" aria-label="地点快捷选择">'
       + data.places.map(function (p, i) {
-        var tag = p.kind === 'site' ? (p.name === '南武当山' ? '名胜' : '文保') : (p.kind === 'seat' ? '城区' : '乡镇');
+        var tag = p.kind === 'site' ? '重点资源' : '乡镇';
         return '<button type="button" class="hm-place-link hm-kind-' + esc(p.kind)
           + '" data-place="' + i + '"><span>' + esc(p.name) + '</span><small>' + tag + '</small></button>';
       }).join('')
-      + '</div><div class="hm-map-status" aria-live="polite">地图已就绪。龙南全域有60余处文保单位，精选重点与乡镇均可点选查看。</div></div>';
+      + '</div><div class="hm-map-status" aria-live="polite">点选乡镇或重点资源查看介绍。</div></div>';
     var floatControls = '<div class="hm-floating-controls" role="group" aria-label="地图快速缩放">'
       + '<button type="button" class="hm-float-btn" data-map-action="in" title="放大地图" aria-label="放大地图">＋</button>'
       + '<button type="button" class="hm-float-btn" data-map-action="out" title="缩小地图" aria-label="缩小地图">−</button>'
       + '<button type="button" class="hm-float-btn" data-map-action="reset" title="复位地图" aria-label="复位地图">⌖</button>'
       + '<span class="hm-float-badge" title="当前缩放比">100%</span></div>';
     mapEl.innerHTML = toolbar + '<div class="hm-viewport">' + floatControls + svg.join('') + '</div>'
-      +'<div class="hm-legend"><span class="hm-legend-seat">城区</span><span class="hm-legend-town">乡镇</span><span class="hm-legend-site">重点文保（全域60余处）</span><span>点选地名查看风土人情与文化介绍</span></div>'
+      +'<div class="hm-legend"><span class="hm-legend-town">乡镇</span><span class="hm-legend-site">重点资源</span><span>点选地名查看风土人情与文化介绍</span></div>'
       + '<p class="hm-note">地图资料 ·《' + esc(data.reference.title) + '》（' + esc(data.reference.published)
       + '）。栗园围、玉石仙岩为近似位置。</p>';
     var svgEl = mapEl.querySelector('.hm-svg');
@@ -415,7 +414,7 @@
       : '';
     var srcText = h.isHometown
       ? '——地点介绍 · ' + esc(it.name)
-      : '——《文化典藏》第 ' + esc(it.page || '—') + ' 页 · ' + esc(it.name) + (h.chapter ? '（' + esc(h.chapter) + '）' : '') + (it.videoUrl ? ' · 配有视频讲解' : '');
+      : '——《文化典藏》' + (it.page ? '第 ' + esc(it.page) + ' 页' : '') + ' · ' + esc(it.name) + (h.chapter ? '（' + esc(h.chapter) + '）' : '') + (it.videoUrl ? ' · 配有视频讲解' : '');
     return '<blockquote class="hm-quote">'
       + '<p class="hm-quote-text">' + markWord(sent, word) + '</p>'
       + '<footer class="hm-quote-src">' + srcText + '</footer>'
@@ -439,7 +438,7 @@
     var word = String(p.name).replace(/(镇|乡|县城)$/, '');
     var list = exhibitsFor(p.name);
     var withAudio = list.filter(function (h) { return h.item && h.item.videoUrl; });
-    var kindText = p.approximate ? p.coordinateNote : (p.kind === 'site' ? '文保名胜位置' : '乡镇驻地参考位置');
+    var kindText = p.approximate ? p.coordinateNote : (p.kind === 'site' ? '重点资源位置' : '乡镇驻地参考位置');
     var precision = p.approximate ? 3 : 4;
     var coordinateSource = esc(p.coordinateSource.label);
     if (p.coordinateSource.url && /^https:\/\//.test(p.coordinateSource.url)) {

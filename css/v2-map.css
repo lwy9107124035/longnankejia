@@ -59,7 +59,6 @@
 }
 .hm-place-link[hidden] { display: none; }
 .hm-kind-site.hm-place-link { border-color: var(--accent-soft); }
-.hm-kind-seat.hm-place-link { border-color: var(--primary-soft); }
 .hm-desc-title { font-size: 12px; font-weight: 700; color: var(--primary-deep); margin-bottom: 6px; }
 .hm-desc-text { margin: 0; font-size: 13px; line-height: 1.85; color: var(--ink); }
 .hm-viewport { position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--paper); }
@@ -114,9 +113,8 @@
 .hm-scale { pointer-events: none; }
 .hm-scale path { fill: none; stroke: var(--ink-soft); stroke-width: 2; }
 .hm-legend { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-top: 8px; color: var(--muted); font-size: 10px; }
-.hm-legend-seat::before, .hm-legend-town::before, .hm-legend-site::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 4px; background: var(--primary); }
+.hm-legend-town::before, .hm-legend-site::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 4px; background: var(--primary); }
 .hm-legend-site::before { background: var(--accent); }
-.hm-legend-town::before { opacity: .65; }
 @media (max-width: 380px) {
   #hmMap.hm-map { padding: 7px; }
   .hm-tool-row { align-items: flex-start; flex-direction: column; }
