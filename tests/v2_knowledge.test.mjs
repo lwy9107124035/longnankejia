@@ -259,6 +259,25 @@ test('upstream failures expose a retryable state and source links without unrela
   const missing = await t.api().ask('蓝染具体发酵温度是多少？'); assert.equal(missing.source, 'rules'); assert.doesNotMatch(missing.text, /内部思考/);
 });
 
+test('a failed request can show the complete chapter list but not use it as evidence for an exhibit detail', async () => {
+  const s = setup();
+  s.fail();
+  for (const q of ['龙南文创有哪些？', '请问龙南有哪些文创产品？', '“非”常创意里都有哪些展品？']) {
+    const answer = await s.api().ask(q);
+    assert.equal(answer.route, 'unanswered');
+    assert.equal(answer.showExcerpts, true, q);
+    assert.match(answer.sources[0].quote, /围屋拼图.*客家话钥匙扣/);
+    assert.doesNotMatch(answer.sources[0].quote, /米酒|腐乳/);
+  }
+  const food = await s.api().ask('非常味道有哪些菜？');
+  assert.equal(food.showExcerpts, true);
+  assert.match(food.sources[0].quote, /龙南芋羹、灰水粄、灰水烫皮、捶鱼/);
+  for (const q of ['龙南文创都有哪些制作材料？', '龙南文创里的笔筒有什么寓意？']) {
+    assert.equal((await s.api().ask(q)).showExcerpts, false, q);
+  }
+  assert.equal(s.generations.length, 6);
+});
+
 test('draft gaps cannot smuggle an invented explanation or URL into the answer', async () => {
   const s = setup(wheel); s.setDraft({ parts: [{ text: '陶轮用脚踏驱动。', evidence: ['1.1'] }], gaps: ['资料未记载，但在日本通常为99转', 'https://example.net/'] });
   const answer = await s.api().ask('陶轮在日本如何驱动？'); assert.equal(answer.source, 'api'); assert.doesNotMatch(answer.text, /99|通常|example/);

@@ -209,6 +209,15 @@
     var identity = isIdentity(question);
     var subjectOnly = q.replace(/^(什么是|何谓|请介绍一下|介绍一下|介绍|讲讲|说说)/,'').replace(/(是什么|吧)$/,'');
     var overview = identity || this.aliases.some(function (a) { return subjectOnly === a.word; });
+    // A chapter's own list can answer “有哪些”. Only expand it for a request
+    // for the whole list, never for a narrower question about an exhibit.
+    var chapter = ranked.hit && ranked.hit.entry;
+    if (chapter && /^dc-index-ch\d+$/.test(chapter.id)) {
+      var listName = cleanQuestion(question).replace(/(?:里|中)?(?:都有哪些|包括哪些|有哪些|有什么)(?:展品|内容|菜品|菜|呢)?/, '');
+      overview = overview || [chapter.title].concat(chapter.aliases || []).some(function (name) {
+        return norm(name) === listName;
+      });
+    }
     var detail = /为什么|如何|怎么|工艺|工序|步骤|流程|材料|工具|寓意|纹样|传承|谁|年龄|几岁|哪年|名录|级别|多少|区别|不同|相同|比较|相比|相似|异同|共同|是不是|是否|吗/.test(q);
     var ambiguous = ranked.subjects.length > 1 || (/和|与|及|其他地方|别的地方|其他地区/.test(q) && detail);
     return ranked.hit && overview && (identity || !detail) && !ambiguous ? 'overview' : (ranked.chunks.length ? 'grounded' : 'uncovered');

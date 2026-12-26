@@ -116,12 +116,23 @@ for (const engine of ['chromium', 'webkit']) {
     const reviewed = await page.evaluate(() => {
       const engine = new window.AnswerEngine.RulesEngine();
       const chapter = engine.rank('龙南文创有哪些？').chunks[0].entry;
-      window.UI.Chat.addSources(window.UI.Chat.addBotShell(), chapter.sources);
       return { id: chapter.id, old: ['落地花鼓', '三及第', '黄姜豆腐', '黄元米果', '四星望月']
         .filter(name => engine.rank(name).chunks.length) };
     });
     assert.deepEqual(reviewed, { id: 'dc-index-ch6', old: [] });
-    await page.locator('.msg-sources summary').last().click();
+    await context.unroute('**/api/ai/chat/completions');
+    await context.route('**/api/ai/chat/completions', route => route.fulfill({ status: 429, json: { error: 'busy' } }));
+    await page.locator('#chatInput').fill('龙南文创有哪些？');
+    await page.locator('#sendBtn').click();
+    const listing = page.locator('.msg-bot').last();
+    const quote = listing.locator('.msg-sources[open] .msg-source-quote');
+    await quote.waitFor();
+    assert.match(await listing.textContent(), /问答服务繁忙/);
+    const names = await page.evaluate(() => window.DIANCANG.chapters.find(ch => ch.id === 'ch6').items.map(i => i.name));
+    const text = await quote.textContent();
+    for (const name of names) assert.ok(text.includes(name), name);
+    assert.doesNotMatch(text, /米酒|辣腐乳/);
+    result.checks.push('a throttled list question shows the ten product names as a separate excerpt');
     await page.locator('.msg-sources a').last().click();
     await page.waitForFunction(() => document.querySelector('#panelDiancang.active .dc-products .dc-item-card'));
     assert.equal(await page.locator('#dcItemsGrid .dc-item-card').count(), 10);
