@@ -587,6 +587,33 @@ async function run() {
     !window.__calls[0].auth && window.__calls[0].url === window.APP_CONFIG.ai.asr.proxyUrl`));
   check('识别限流后保留文字并可重试，提示不包含接口报文', !busy.disabled && busy.value==='保留文字' &&
     /繁忙.*稍后再试/.test(busy.hint) && !/HTTP|error|boom|[{}]/.test(busy.hint), JSON.stringify(busy));
+  await page.evaluate(`window.__reply = { status: 200, body: { text: '龙南围屋' } };
+    document.getElementById('micRetry')?.click()`);
+  await until(page, `window.VoiceInput.state() === 'idle'`, 12000);
+  check('重试无需再录音，转写接在原有文字后，成功后移除重试入口', await page.evaluate(`(async () => {
+    if (window.__calls.length !== 2 || document.getElementById('micRetry') ||
+        document.getElementById('chatInput').value !== '保留文字，龙南围屋') return false;
+    const [a, b] = await Promise.all(window.__calls.map(c => c.body.get('file').arrayBuffer()));
+    const other = new Uint8Array(b);
+    return a.byteLength && a.byteLength === b.byteLength && new Uint8Array(a).every((v,i) => v === other[i]);
+  })()`, true));
+  await page.evaluate(`window.__reply = { status: 429, body: {} };`);
+  await arm(); await waitCapture(); await sleep(300); await press();
+  await until(page, `window.VoiceInput.state() === 'idle'`, 12000);
+  check('切出问答后不能再重试上一段录音', await page.evaluate(`(() => {
+    const offered = !!document.getElementById('micRetry');
+    window.App.switchPanel('panelHeritage'); window.App.switchPanel('panelChat');
+    return offered && !document.getElementById('micRetry');
+  })()`));
+
+  await arm(); await waitCapture(); await sleep(300); await press();
+  await until(page, `window.VoiceInput.state() === 'idle'`, 12000);
+  check('可以立即清除暂存的录音', await page.evaluate(`(() => {
+    const clear = document.querySelector('#micRetry + button');
+    if (!clear) return false;
+    clear.click();
+    return !document.getElementById('micRetry') && !document.getElementById('micHint').textContent;
+  })()`));
 
   // 麦克风被拒 → 说清是被拒，且文字输入照常
   await page.evaluate(`navigator.mediaDevices.getUserMedia = () => Promise.reject(

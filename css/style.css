@@ -450,6 +450,8 @@ input { font-family: inherit; }
 }
 .mic-hint { min-height: 14px; margin-top: 5px; font-size: 10.5px; line-height: 1.5; color: var(--muted); }
 .mic-hint:empty { display: none; }
+.mic-hint button { margin-left: 6px; padding: 5px 7px; color: var(--primary); background: var(--paper); border: 1px solid currentColor; border-radius: 6px; font-size: 12px; cursor: pointer; }
+.mic-hint button + button { color: var(--muted); border-color: transparent; }
 
 .voice-row { display: flex; justify-content: flex-end; margin-top: 5px; }
 .voice-toggle { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; user-select: none; }

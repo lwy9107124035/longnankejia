@@ -17,6 +17,7 @@
   var btn, hint, input;
   var rec = null, stream = null, chunks = [], state = 'idle', timer = null, seq = 0;
   var tick = null;
+  var retryClip = null, expiryTimer = null, discardThrough = 0;
 
   function aiCfg() {
     if (window.Store && window.Store.getEffectiveAi) return window.Store.getEffectiveAi();
@@ -67,9 +68,10 @@
   }
 
   function start() {
+    if (state !== 'idle') return;
+    discardRetry();
     var why = unavailable();
     if (why) { setState('idle', why); return; }
-    if (state !== 'idle') return;
     var myTask = ++seq;
     setState('listening', '正在听……说完再点一下（最长 ' + Math.round(cfg().maxMs / 1000) + ' 秒）');
     navigator.mediaDevices.getUserMedia({ audio: true }).then(function (s) {
@@ -102,9 +104,38 @@
 
   function toggle() { if (state === 'listening') stop(); else start(); }
 
-  function upload(myTask) {
+  // 共享设备只在本页短暂保留失败的录音。离开问答、提交文字或开始新录音即丢弃。
+  function discardRetry() {
+    discardThrough = seq;
+    clearTimeout(expiryTimer);
+    if (retryClip && hint) hint.textContent = '';
+    retryClip = null;
+  }
+
+  function offerRetry(myTask, blob) {
+    if (!hint || myTask <= discardThrough || document.hidden) return;
+    retryClip = blob;
+    var retry = document.createElement('button');
+    retry.type = 'button';
+    retry.id = 'micRetry';
+    retry.textContent = '重试这段录音';
+    retry.addEventListener('click', function () {
+      if (myTask !== seq || !retryClip || state !== 'idle') return;
+      var clip = retryClip;
+      discardRetry();
+      upload(++seq, clip);
+    });
+    var clear = document.createElement('button');
+    clear.type = 'button';
+    clear.textContent = '清除录音';
+    clear.addEventListener('click', discardRetry);
+    hint.append(' 录音仅保留 30 秒。', retry, clear);
+    expiryTimer = setTimeout(discardRetry, 30000);
+  }
+
+  function upload(myTask, savedClip) {
     if (myTask !== seq) return;                 // 已经取消/重开，旧音频不上去
-    var blob = new Blob(chunks, { type: chunks.length ? chunks[0].type : 'audio/webm' });
+    var blob = savedClip || new Blob(chunks, { type: chunks.length ? chunks[0].type : 'audio/webm' });
     chunks = [];
     if (!blob.size) { finish('没录到声音，再试一次'); return; }
     setState('transcribing', '在把话转成文字…');
@@ -165,13 +196,15 @@
       done();
       if (myTask !== seq) return;
       // 等太久、连不上、服务报错，观众下一步该做的不一样，不能都糊成一句"没回应"
+      var busy = err && (err.status === 429 || err.status === 503);
       finish(timedOut ? '语音识别等了 ' + Math.round(cfg().timeoutMs / 1000)
           + ' 秒没回话，说短一点再试；文字输入照常可用'
-        : err && (err.status === 429 || err.status === 503)
+        : busy
           ? '语音识别服务繁忙，请稍后再试。已输入的文字会保留。'
         : (err && err.name) === 'TypeError'
           ? '连不上语音识别服务（网络不通或被拦），文字输入照常可用'
           : '语音识别服务报错，请稍后再试。文字输入照常可用。');
+      if (busy) offerRetry(myTask, blob);
     });
   }
 
@@ -185,11 +218,14 @@
     input = document.getElementById('chatInput');
     if (!btn || !input) return;
     btn.addEventListener('click', toggle);
+    document.addEventListener('visibilitychange', function () { if (document.hidden) discardRetry(); });
+    window.addEventListener('pagehide', discardRetry);
     var why = unavailable();
     setState('idle', why ? why + '，文字输入照常可用' : '');
   }
 
   window.VoiceInput = { init: init, toggle: toggle, stop: stop, start: start,
+                        discardRetry: discardRetry,
                         state: function () { return state; }, unavailable: unavailable,
                         capturing: function () { return !!rec && rec.state === 'recording'; } };
 })();

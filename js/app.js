@@ -38,6 +38,7 @@
   function ask(question) {
     question = String(question || '').trim();
     if (!question || busy) return;
+    if (window.VoiceInput && window.VoiceInput.discardRetry) window.VoiceInput.discardRetry();
 
     // 清空输入、更新状态
     if (input) input.value = '';
@@ -141,6 +142,7 @@
   /** 切换主面板：Tab 点击、详情弹层「问问阿蓝」、典藏跳转共用这一条路径 */
   var sourceRequest = 0;
   function switchPanel(panelId) {
+    if (panelId !== 'panelChat' && window.VoiceInput && window.VoiceInput.discardRetry) window.VoiceInput.discardRetry();
     sourceRequest++;
     var notice = document.getElementById('sourceStatus'); if (notice) notice.remove();
     if (window.UI && window.UI.DetailModal) window.UI.DetailModal.close();
