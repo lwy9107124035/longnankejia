@@ -107,6 +107,26 @@ for (const engine of ['chromium', 'webkit']) {
     const failed = page.locator('.msg-bot').last(); assert.match(await failed.textContent(), /重试/); assert.doesNotMatch(await failed.textContent(), /1662|1722|面阔|进深/);
     assert.ok(await failed.locator('.msg-sources a').count());
     result.checks.push('a provider failure shows a retryable state and source links without an unrelated introduction');
+    await page.locator('#chatSearchInput').fill('围屋拼图');
+    const puzzle = page.locator('.chat-search-item').filter({ hasText: '知识库' })
+      .filter({ has: page.locator('.chat-search-item-title', { hasText: /^围屋拼图$/ }) });
+    await puzzle.waitFor();
+    assert.equal(await puzzle.count(), 1);
+    await page.locator('#chatSearchInput').fill('');
+    const reviewed = await page.evaluate(() => {
+      const engine = new window.AnswerEngine.RulesEngine();
+      const chapter = engine.rank('龙南文创有哪些？').chunks[0].entry;
+      window.UI.Chat.addSources(window.UI.Chat.addBotShell(), chapter.sources);
+      return { id: chapter.id, old: ['落地花鼓', '三及第', '黄姜豆腐', '黄元米果', '四星望月']
+        .filter(name => engine.rank(name).chunks.length) };
+    });
+    assert.deepEqual(reviewed, { id: 'dc-index-ch6', old: [] });
+    await page.locator('.msg-sources summary').last().click();
+    await page.locator('.msg-sources a').last().click();
+    await page.waitForFunction(() => document.querySelector('#panelDiancang.active .dc-products .dc-item-card'));
+    assert.equal(await page.locator('#dcItemsGrid .dc-item-card').count(), 10);
+    assert.equal(context.pages().length, 1);
+    result.checks.push('knowledge search finds an exhibit once and the overview source opens the ten current creative products');
     assert.deepEqual(result.errors, []); result.checks.push('external references remain links while unsafe URL schemes are not clickable');
     result.passed = true;
   } catch (error) { result.failure = error.stack; }

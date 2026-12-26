@@ -92,7 +92,7 @@ for (const records of [false, true]) test(`collection reads published science an
   } else backend.sqlite.prepare("UPDATE admin_state SET value=? WHERE key='content'").run(JSON.stringify(content));
   const document = fakeDocument(), device = setupEnvironment(backend, { globals: { document, URL },
     windowProperties: { APP_CONFIG: { app: { canonicalUrl: 'https://longnankejia.pages.dev/' } } } });
-  for (const file of ['knowledge-base.js', 'diancang-data.js', 'answer-engine.js']) vm.runInContext(read('js/' + file), device.sandbox);
+  for (const file of ['diancang-data.js', 'knowledge-base.js', 'answer-engine.js']) vm.runInContext(read('js/' + file), device.sandbox);
   device.window.UI = { Heritage: { list: () => device.store.getHeritageCards([{ id: 'guanxi', name: '关西新围' }]) } };
   vm.runInContext(read('js/diancang.js'), device.sandbox); device.window.Diancang.init();
   await device.store.syncWithCloud();
@@ -111,7 +111,12 @@ for (const records of [false, true]) test(`collection reads published science an
   assert.match(ranked.chunks.map(chunk => chunk.text).join(''), /12道/);
   assert.ok(ranked.chunks.every(chunk => chunk.sources.some(ref => ref.url.includes('dc-yizhuocai'))));
   const rules = new device.window.AnswerEngine.RulesEngine();
+  assert.equal(device.window.Diancang.openItem('ch6'), true);
+  assert.match(document.getElementById('dcContent').innerHTML, /围屋拼图/);
+  assert.doesNotMatch(document.getElementById('dcContent').innerHTML, /米酒|辣腐乳/);
   for (const item of items.filter(item => item.includeInAnswers)) {
+    assert.equal(device.store.getEntries().find(entry => entry.id === item.id).answer, item.text.trim());
+    assert.equal(device.store.getAnswerEntries().filter(entry => entry.id === item.id).length, 1);
     const result = rules.rank(item.name + '是什么？');
     assert.ok(result.chunks.some(chunk => chunk.sources.some(ref => ref.url.endsWith('?item=' + item.id))), item.name);
     assert.ok(device.window.Diancang.openItem(item.id));

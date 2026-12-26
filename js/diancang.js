@@ -468,6 +468,10 @@
     findRelatedVideos: findRelatedVideos,
     search: searchExhibits,
     openItem: function (id) {
+      if (data && data.chapters.some(function (chapter) { return chapter.id === id; })) {
+        selectChapter(id);
+        return true;
+      }
       var matches = allItems().filter(function (record) { return record.item.id === id || record.item.name === id || (record.item.aliases || []).indexOf(id) >= 0; });
       if (matches.length !== 1) return false;
       showItemDetail(matches[0].item); return true;

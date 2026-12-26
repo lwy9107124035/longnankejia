@@ -157,6 +157,11 @@
           link.href = url.href;
           var canonical = new URL((window.APP_CONFIG && window.APP_CONFIG.app && window.APP_CONFIG.app.canonicalUrl) || window.location.href);
           var internal = (url.origin === window.location.origin || url.origin === canonical.origin) && /^#\/(science|diancang)(?:\?|$)/.test(url.hash);
+          // A preview with an empty custom catalog still cites the published science records.
+          if (internal && url.origin !== window.location.origin && /^#\/science\?item=kepu-/.test(url.hash)) {
+            var catalog = window.Store && window.Store.getCatalog && window.Store.getCatalog();
+            if (catalog && catalog.model && !catalog.counts.kepuCustom) internal = false;
+          }
           if (internal) {
             if (typeof source.quote === 'string' && source.quote.trim()) {
               var sourceParts = url.hash.slice(2).split('?'), sourceParams = new URLSearchParams(sourceParts.slice(1).join('?'));
@@ -369,15 +374,14 @@
         name: '客家戏曲与说唱',
         category: 'folk',
         icon: '🎭',
-        tag: '表演艺术 · 采茶戏 莲花调 落地花鼓',
+        tag: '表演艺术 · 采茶戏 莲花调',
         accent: '#9B3D5B',
         bg: '#FBEFF2',
         image: 'assets/pdf-imgs/page-19.jpg',
         videoUrl: 'https://6525763.hlcode.pro/?id=Na61TyV',
         detail:
           '<p>采茶戏流行于江西、湖北、湖南、安徽、福建、广东、广西等省区，因地区不同而各冠地名，如粤北采茶戏、阳新采茶戏、黄梅采茶戏；其中以江西最为普遍、剧种最多。</p>' +
-          '<p>莲花调流传于龙南东坑、里仁、龙南镇、汶龙、杨村一带，上世纪之初由粤之和平、连平及赣之全南三县传入。唱词以四句七言为主，音乐自由、即兴而歌，以竹板击节。</p>' +
-          '<p>落地花鼓两百余年前由福建武平传入广东平远，生、旦、丑三人登场，音乐融合凤阳花鼓、汉调与客家山歌。</p>',
+          '<p>莲花调流传于龙南东坑、里仁、龙南镇、汶龙、杨村一带，上世纪之初由粤之和平、连平及赣之全南三县传入。唱词以四句七言为主，音乐自由、即兴而歌，以竹板击节。</p>',
         ask: '龙南的采茶戏和莲花调各有什么特点？'
       },
       {
@@ -401,14 +405,14 @@
         name: '客家方言',
         category: 'folk',
         icon: '🗣',
-        tag: '语言活化石 · 宁龙片 · 16 段原声讲解',
+        tag: '语言活化石 · 宁龙片 · 客家话原声',
         accent: '#2E6B6B',
         bg: '#E9F3F2',
         image: 'assets/pdf-imgs/page-09.jpg',
         videoUrl: '月光光童谣.mp4',
         detail:
-          '<p>龙南话属客家语宁龙片，保留了不少中古汉语的特点，被称作研究汉语演变的「活化石」。典藏里每件展品旁都印有一个二维码，扫开就是展品所在地口音的现场讲解视频，条目里还配了国际音标注音。</p>' +
-          '<p>这 16 段原声在「方言」视图里直接列着，点开就能观看。「典藏」的检索输入关键词可以定位到讲到它的展品：搜「豆腐」会列出酿豆腐、黄姜豆腐，命中的句子同时标出来。</p>',
+          '<p>龙南话属客家语宁龙片，保留了不少中古汉语的特点，被称作研究汉语演变的「活化石」。在「方言」里可以听客家话讲解，也可以从「典藏」里有原声的展品进入。</p>' +
+          '<p>在「典藏」里搜「豆腐」，就能找到酿豆腐和正文提到豆腐的展品。</p>',
         ask: '龙南话属于客家语的哪个片？'
       },
       {
@@ -440,7 +444,7 @@
         detail:
           '<p>世界客属恳亲大会的起源可追溯至 1971 年 9 月 28 日：当时香港崇正总会为庆祝成立五十周年暨「崇正大厦」落成，邀请世界各地 47 个客属社团的 250 多位乡亲代表齐聚香港。与会代表决议将其定为「世界客属第一届恳亲大会」，并决定以后每一至两年轮流在世界各地有关城市举办一届。</p>' +
           '<p>20 世纪基本每两年一届，进入 21 世纪改为每年一届，已在亚、美、非三大洲 11 个国家和地区成功举办多届，被称作客家人的「奥运会」。它也从最初的恳亲联谊，发展成融经济合作、文化交流与学术研讨于一体的综合性平台。</p>' +
-          '<p>龙南的世客围即为此而建的文化地标，2025 年「非遗贺新春欢喜过大年」主会场活动便在此启动，九狮拜象率先登场。</p>',
+          '<p>世界客属第32届恳亲大会于2023年11月7日至9日在江西省赣州市龙南市举办，主题为「五洲客家音，四海桑梓情」。</p>',
         ask: '世界客属恳亲大会是从哪一年开始的？'
       },
       {
@@ -448,15 +452,14 @@
         name: '客家味道',
         category: 'food',
         icon: '🥢',
-        tag: '味觉龙南 · 酿豆腐 黄元米果 四星望月 擂茶',
+        tag: '味觉龙南 · 酿豆腐 龙南芋羹 灰水粄 灰水烫皮 捶鱼',
         accent: '#B4692B',
         bg: '#FBF1E6',
         image: 'assets/pdf-imgs/page-32.jpg',
-        videoUrl: 'https://6525763.hlcode.pro/?id=Na61bcE',
         detail:
           '<p>酿豆腐是客家菜里最常见的一道：豆腐挖坑填肉馅，煎而炖之，外皮焦黄、内里雪嫩。客家人南迁后以豆腐代替面皮，所以叫它「无麦之饺」。</p>' +
-          '<p>龙南人过年少不了黄元米果：取高山大禾米，以黄元柴草木灰滤碱水浸泡，反复上甑蒸熟，再入石臼人力捶打至软糯筋道。老话讲「过年吃米果，来年日子节节高」。</p>' +
-          '<p>四星望月 1929 年由群众以「蒸笼粉鱼」招待毛泽东而来，竹笼似月、四碟如星。赣南客家擂茶制作技艺是「中国传统制茶技艺及其相关习俗」的组成项目，该整体项目于2022年列入联合国教科文组织人类非遗代表作名录。2019 年龙南第三届客家美食节从二十余道候选中评出十三道「龙南客家一桌菜」，其中凤眼珍珠汤在清代道光年间已列为贡品。</p>',
+          '<p>龙南芋羹用水和盐调味，出锅前加入切碎的青菜。灰水粄、灰水烫皮都是当地的米食。做捶鱼时，先把鱼肉捶成泥，再配入红薯粉。</p>' +
+          '<p>龙南客家一桌菜又称「围屋宴」，由12道主菜、4道配菜和4道主食组成。</p>',
         ask: '酿豆腐为什么被叫作「无麦之饺」？'
       },
       {

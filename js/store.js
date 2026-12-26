@@ -1063,7 +1063,10 @@
     var cards = heritage ? heritage.list() : getHeritageCards([]);
     var baseEntries = getEntries(), corrected = new Set(baseEntries.map(function (entry) { return entry.replacesScienceId; }).filter(Boolean));
     var replaced = new Set(visibleContent('kepuDeleted', []).concat(Array.from(corrected))), live = [];
+    var edits = visibleContent('kepuEdited', {});
     cards.forEach(function (card) {
+      // Keep the original science card, but don't reintroduce the retired exhibit into answers.
+      if (card.id === 'huangyuan' && !edits[card.id]) return;
       // Published corrections and the two curated cultural summaries take precedence.
       if (corrected.has(card.id) || /渡江烫伤药|全鹿膏/.test(card.name || '')) return;
       replaced.add(card.id);
@@ -1087,9 +1090,14 @@
       catch (error) { if (error instanceof URIError) return null; throw error; }
     }
     var liveById = new Map(live.map(function (entry) { return [scienceId(entry.sources[0]), entry]; }));
+    var liveTitles = new Set(live.map(function (entry) { return entry.title.replace(/\s+/g, ''); }));
     function superseded(source) { return replaced.has(scienceId(source)); }
     var entries = baseEntries.flatMap(function (entry) {
       var sources = entry.sources || [];
+      // A reimport can give a science card a new ID. Prefer the published text,
+      // including when the only change to a rhyme's title is character spacing.
+      if (!customIds.has(entry.id) && sources.length === 1 && scienceId(sources[0]) &&
+          liveTitles.has(entry.title.replace(/\s+/g, ''))) return [];
       if (!sources.some(superseded)) return [entry];
       if (customIds.has(entry.id) && sources.length === 1 && typeof entry.answer === 'string' && entry.answer.trim()) {
         var card = liveById.get(scienceId(sources[0]));
@@ -1105,17 +1113,8 @@
       }).join('\n\n科普补充｜');
       return [Object.assign({}, entry, { answer: answer, sources: kept })];
     });
-    // 典藏增补条目直接引用展品正文，不写入老师维护的科普或知识库。
-    var chapters = window.DIANCANG ? window.DIANCANG.chapters : [], exhibits = [];
-    chapters.forEach(function (chapter) {
-      chapter.items.forEach(function (item) {
-        if (!item.includeInAnswers) return;
-        exhibits.push({ id: item.id, title: item.name, aliases: item.aliases || [], answer: item.text,
-          keywords: [item.name].concat(item.aliases || []),
-          sources: [{ title: '典藏 · ' + item.name, url: '#/diancang?item=' + encodeURIComponent(item.id) }] });
-      });
-    });
-    return live.concat(exhibits, entries);
+    // Exhibit records now come through getEntries(), including administrator edits and removals.
+    return live.concat(entries);
   }
 
   function addEntry(entry, creatorInfo) {
