@@ -93,7 +93,7 @@
           }
         }
 
-        window.UI.Chat.addSources(bubble, result.sources);
+        window.UI.Chat.addSources(bubble, result.sources, result.showExcerpts);
         attachVideos(bubble, question, result.text, result);
       });
     }).catch(function (err) {

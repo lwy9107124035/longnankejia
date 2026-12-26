@@ -233,6 +233,7 @@ async function run() {
     if (ONLY.includes('7')) await sectionDiancang();
     if (ONLY.includes('7c')) await sectionDcFind();
     if (ONLY.includes('7d')) await sectionHometown();
+    if (ONLY.includes('answers')) await sectionAnswers();
     if (ONLY.includes('4e')) { await page.evaluate(`document.querySelector('[data-panel="panelChat"]').click()`); await sectionVoice(); }
     if (ONLY.includes('3d')) { await section3dModels(); await sectionCloth(); }
     if (ONLY.includes('8')) await sectionAccess();
@@ -367,7 +368,9 @@ async function run() {
   check('api mode still returns an answer', apiGot, Date.now() - apiT0 + 'ms');
   if (!apiGot) console.log('        note: the live endpoint never answered within 30s');
 
-  console.log('\n4c. 接口失败时必须回落到真正的知识库（不是罐头话）');
+  await sectionAnswers();
+  async function sectionAnswers() {
+  console.log('\n4c. 接口失败时保留相关原文和重试提示');
   // Block-listing the API host via CDP proved flaky, so drive the failure path
   // directly: reject fetch, then call ApiEngine.ask and inspect what comes back.
   const fb = await page.evaluate(`(async () => {
@@ -377,25 +380,31 @@ async function run() {
     try {
       const e = new window.AnswerEngine.ApiEngine();
       const r = await e.ask('什么是客家蓝染？');
-      out = { text: String(r.text || ''), source: r.source };
+      const bubble = document.createElement('div');
+      window.UI.Chat.addSources(bubble, r.sources, r.showExcerpts);
+      out = { text: r.text, source: r.source, route: r.route, excerpt: bubble.querySelector('details[open] .msg-source-quote')?.textContent };
     } finally { window.fetch = orig; }
     return out;
   })()`, true);
-  check('接口失败仍拿到知识库实体内容', /蓝草植物制取靛蓝/.test(fb.text || '') && /三浸三晒三发/.test(fb.text || ''),
-    (fb.text || '').slice(0, 40));
+  check('接口失败时展开可读的馆内原文', /蓝草制取靛蓝/.test(fb.excerpt || '') && /三浸三晒三发酵/.test(fb.excerpt || ''), fb.excerpt);
   check('回落来源标注为本地知识库', fb.source === 'rules', String(fb.source));
-  check('不再返回丢弃知识库的兜底套话', (fb.text || '').indexOf('网络似乎不太稳定') === -1);
+  check('未完成的回答提示重试，相关原文与回答分开显示', fb.route==='unanswered' && /重试/.test(fb.text) && !/蓝草|三浸三晒/.test(fb.text));
 
-  console.log('\n4d. 简单概述本地回答，具体问题检索后整理，证据不足明确说明');
+  console.log('\n4d. 文化问答先生成再审核，证据冲突明确说明');
   const routing = await page.evaluate(`(async () => {
-    const orig=window.fetch;let calls=0;const e=new AnswerEngine.ApiEngine();
+    const orig=window.fetch, calls=[];const e=new AnswerEngine.ApiEngine();
     window.fetch=async(_url,init)=>{
-      calls++;
-      const content=JSON.stringify({parts:[],gaps:['现在几岁']});
+      const messages=JSON.parse(init.body).messages;
+      const audit=messages[0].content.startsWith('你是资料一致性审核员');
+      calls.push(audit?'audit':'draft');
+      const content=JSON.stringify(audit
+        ? {checks:[{index:0,supported:true,answersQuestion:true,support:['1.1']}]}
+        : messages.at(-1).content.includes('几岁') ? {parts:[],gaps:['现在几岁']}
+        : {parts:[{text:'赣南客家蓝染以蓝草制取靛蓝。',evidence:['1.1']}],gaps:[]});
       return {ok:true,json:async()=>({choices:[{message:{content}}]})};
     };
     try {
-      const hit=await e.ask('什么是客家蓝染？'),overviewCalls=calls;
+      const hit=await e.ask('什么是客家蓝染？'),overviewCalls=calls.slice();
       const detail=await e.ask('黄竹英现在几岁？');
       const grounded=e._fallback.rank('织带和竹编的工具有什么区别？');
       const unknown=e._fallback.rank('潮汕工夫茶的冲泡步骤是什么');
@@ -404,13 +413,16 @@ async function run() {
       return {hit,overviewCalls,detail,calls,topics:grounded.subjects,context:grounded.chunks.map(c=>c.text).join(' '),unknown:!!unknown.hit,weak};
     } finally {window.fetch=orig;}
   })()`,true);
-  check('明确概述无需调用接口',routing.overviewCalls===0&&routing.hit.source==='rules');
-  check('具体问题即使命中本地资料也调用大模型',routing.calls===1&&routing.detail.source==='api');
-  check('不确定性回答保留，不被无关词条替代',/不足以核实.*现在几岁/.test(routing.detail.text));
+  check('文化概述经过生成和独立来源审核',routing.overviewCalls.join()==='draft,audit' && routing.hit.evidenceChecked && routing.hit.source==='api'
+    && routing.hit.sources.some(s=>s.quote?.includes('蓝草制取靛蓝')));
+  check('具体问题调用模型，空草稿不送审',routing.calls.join()==='draft,audit,draft');
+  check('访谈年龄记录矛盾时说明原因，保留出处',routing.detail.route==='uncovered-detail' && /黄竹英年龄存在不同表述.*不能/.test(routing.detail.text)
+    && !/岁时|[0-9]+岁|带尺/.test(routing.detail.text) && routing.detail.sources.some(s=>s.quote?.includes('不同表述')));
   check('两方工具资料都参与检索',routing.topics.length===2&&/带尺/.test(routing.context)&&/度篾齿/.test(routing.context));
   check('馆外问题不误命中',!routing.unknown);
   check('接口失败明确资料缺口',routing.weak.fallback&&routing.weak.route==='uncovered'&&/没有覆盖/.test(routing.weak.text));
   check('缺少证据时不编造相关事实',!/染架|堂屋|蓝染|竹编/.test(routing.weak.text));
+  }
   await sectionConversation();
 
   async function sectionConversation() {
@@ -468,12 +480,22 @@ async function run() {
   await page.evaluate(`(() => {
     window.__calls = [];
     window.__origFetch = window.fetch;
+    window.__originalAi = window.Store.getEffectiveAi;
+    window.__directAsr = true;
+    window.Store.getEffectiveAi = function () {
+      const ai = window.__originalAi();
+      return { ...ai, api: { ...ai.api, apiKey: window.__directAsr ? 'sk-test-only' : '' } };
+    };
     window.__origGum = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
     window.__reply = { status: 200, body: { text: '龙南围屋有什么特点' } };
     window.fetch = function (url, opt) {
       window.__calls.push({ url: String(url), method: opt && opt.method,
         auth: opt && opt.headers && (opt.headers.Authorization || opt.headers.authorization || ''),
-        body: opt && opt.body });
+        body: opt && opt.body, model: opt?.body?.get?.('model') });
+      if (window.__throttleOnce) {
+        window.__throttleOnce = false;
+        return Promise.resolve({ ok: false, status: 429 });
+      }
       if (window.__reply.status !== 200) {
         return Promise.resolve({ ok: false, status: window.__reply.status,
           text: function () { return Promise.resolve('boom'); } });
@@ -548,6 +570,24 @@ async function run() {
   const errState = await micState();
   check('服务报错时说明原因并回到可点状态', err && !errState.disabled, JSON.stringify(errState));
 
+  await page.evaluate(`window.__calls = []; window.__throttleOnce = true;
+    window.__reply = { status: 200, body: { text: '龙南围屋' } }`);
+  await arm(); await waitCapture(); await sleep(300); await press();
+  await until(page, `window.VoiceInput.state() === 'idle'`, 12000);
+  check('直连限流后用同一段录音切换一次备用识别', await page.evaluate(`
+    window.__calls.map(c => c.model).join() === 'Qwen/Qwen3-ASR-1.7B,FunAudioLLM/SenseVoiceSmall'
+      && window.__calls[0].body.get('file') === window.__calls[1].body.get('file')
+      && document.getElementById('chatInput').value === '龙南围屋'`));
+  await page.evaluate(`window.__calls = []; window.__directAsr = false;
+    window.__reply = { status: 429, body: {} }; document.getElementById('chatInput').value = '保留文字'`);
+  await press(); await waitCapture(); await sleep(300); await press();
+  await until(page, `window.VoiceInput.state() === 'idle'`, 12000);
+  const busy = await micState();
+  check('使用网站代理时前端不重复上传录音', await page.evaluate(`window.__calls.length === 1 &&
+    !window.__calls[0].auth && window.__calls[0].url === window.APP_CONFIG.ai.asr.proxyUrl`));
+  check('识别限流后保留文字并可重试，提示不包含接口报文', !busy.disabled && busy.value==='保留文字' &&
+    /繁忙.*稍后再试/.test(busy.hint) && !/HTTP|error|boom|[{}]/.test(busy.hint), JSON.stringify(busy));
+
   // 麦克风被拒 → 说清是被拒，且文字输入照常
   await page.evaluate(`navigator.mediaDevices.getUserMedia = () => Promise.reject(
       Object.assign(new Error('denied'), { name: 'NotAllowedError' }));`);
@@ -573,7 +613,7 @@ async function run() {
   // 但无论哪条分支都必须留下可读的状态，绝不允许静默。实测这个接口要等 24～58 秒，
   // 所以中途还要看一眼"已等 N 秒"的计数在走，否则用户面对的就是一个卡死的页面。
   // 轮询放在 Node 侧：整段塞进一次 awaitPromise 的 evaluate 会撞上 30 秒的调用超时。
-  await page.evaluate(`(() => { window.fetch = window.__origFetch;
+  await page.evaluate(`(() => { window.fetch = window.__origFetch; window.Store.getEffectiveAi = window.__originalAi;
     document.getElementById('chatInput').value = '';
     document.getElementById('micBtn').click(); return 1; })()`);
   await sleep(700);
@@ -1698,7 +1738,7 @@ await page.evaluate(`(() => { window.fetch = window.__origFetch;
   const strict = await page.evaluate(`(() => {
     const d = window.Diancang;
     const intro = '我是「阿蓝」，龙南客家非遗数字助手的虚拟讲解员。我们是南昌大学的实践团队，'
-      + '围绕蓝染、竹编、客家织带等客家非遗做数字化保护与传播。';
+      + '围绕蓝染、竹编、客家织带和采茶戏等客家非遗做数字化保护与传播。';
     const names = (a) => a.map((x) => x.name);
     return {
       intro: names(d.findRelatedVideos('你们在做什么', intro)),

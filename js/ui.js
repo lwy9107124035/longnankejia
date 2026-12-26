@@ -132,11 +132,12 @@
       });
     }
 
-    function addSources(bubble, sources) {
+    function addSources(bubble, sources, showExcerpts) {
       if (!Array.isArray(sources) || !sources.length) return;
       var details = el('details', 'msg-sources');
       var summary = el('summary');
-      summary.textContent = '资料出处';
+      summary.textContent = showExcerpts ? '相关原文' : '资料出处';
+      details.open = !!showExcerpts;
       details.appendChild(summary);
       var list = el('ul');
       var seen = [];
@@ -173,6 +174,11 @@
           item.appendChild(link);
         } else {
           item.textContent = source.title;
+        }
+        if (showExcerpts && typeof source.quote === 'string' && source.quote.trim()) {
+          var quote = el('blockquote', 'msg-source-quote');
+          quote.textContent = source.quote.trim();
+          item.appendChild(quote);
         }
         list.appendChild(item);
       });

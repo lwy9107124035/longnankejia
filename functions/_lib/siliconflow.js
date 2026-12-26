@@ -8,10 +8,9 @@ const CHAT_MODELS = new Set([
   'Qwen/Qwen3-30B-A3B-Instruct-2507',
   'deepseek-ai/DeepSeek-V3.2',
 ]);
-const AUDIO_MODELS = new Set([
-  'Qwen/Qwen3-ASR-1.7B',
-  'FunAudioLLM/SenseVoiceSmall',
-]);
+const PRIMARY_ASR = 'Qwen/Qwen3-ASR-1.7B';
+const BACKUP_ASR = 'FunAudioLLM/SenseVoiceSmall';
+const AUDIO_MODELS = new Set([PRIMARY_ASR, BACKUP_ASR]);
 const PRODUCTION_HOSTS = new Map([
   ['main', 'longnankejia.pages.dev'],
   ['qcode', 'qcode.longnankejia-dev.pages.dev'],
@@ -172,6 +171,21 @@ async function safeUpstreamResponse(upstream, secret) {
   }
 }
 
+// A single bounded retry shares the original deadline and client cancellation.
+async function retryDelay(response, signal) {
+  const header = response.headers.get('Retry-After');
+  const ms = !header ? 900 : /^\d+$/.test(header) ? Number(header) * 1000 : Date.parse(header) - Date.now();
+  if (!Number.isFinite(ms) || ms > 2000) return false;
+  await response.body?.cancel();
+  signal.throwIfAborted();
+  await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => { signal.removeEventListener('abort', cancel); resolve(); }, Math.max(0, ms));
+    function cancel() { clearTimeout(timer); reject(signal.reason); }
+    signal.addEventListener('abort', cancel, { once: true });
+  });
+  return true;
+}
+
 async function proxyAuthorized(request, context, endpoint) {
   const env = context.env || {};
   if (request.method !== 'POST') {
@@ -235,13 +249,23 @@ async function proxyAuthorized(request, context, endpoint) {
 
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(endpoint === 'chat' ? 20000 : 30000)]);
     signal.throwIfAborted();
-    const upstream = await fetch(endpoint === 'chat' ? CHAT_URL : AUDIO_URL, {
+    const send = () => fetch(endpoint === 'chat' ? CHAT_URL : AUDIO_URL, {
       method: 'POST',
       headers: { ...headers, Authorization: `Bearer ${key}` },
       body,
       redirect: 'manual',
       signal,
     });
+    let upstream = await send();
+    if (endpoint === 'audio' && body.get('model') === PRIMARY_ASR && [429, 502, 503, 504].includes(upstream.status)) {
+      await upstream.body?.cancel();
+      signal.throwIfAborted();
+      body.set('model', BACKUP_ASR);
+      upstream = await send();
+    } else if (endpoint === 'chat' && upstream.status === 429 && await retryDelay(upstream, signal)) {
+      signal.throwIfAborted();
+      upstream = await send();
+    }
     return await safeUpstreamResponse(upstream, key);
   } catch (error) {
     if (error instanceof RangeError && error.message === 'too_large') {

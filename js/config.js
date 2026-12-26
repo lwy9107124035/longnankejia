@@ -21,8 +21,8 @@ window.APP_CONFIG = {
 
   ai: {
     // 'rules' = 只用本地知识库（离线演示，不联网）
-    // 'api'   = 简单概述读取馆内资料；具体、比较和追问经检索后交给大模型整理。
-    //           接口不可用时给资料节选；缺少证据时明确说明。
+    // 'api'   = 文化问题经检索、生成和来源审核，日常对话与身份介绍本地处理。
+    //           接口不可用时保留原文和重试提示，缺少证据时明确说明。
     // 线上由 Pages Function 使用服务端密钥；本地可用 js/secrets.js 覆盖为直连模式。
     mode: 'api',
 
@@ -46,8 +46,7 @@ window.APP_CONFIG = {
       proxyUrl: (window.location && window.location.hostname === 'lwy9107124035.github.io')
         ? 'https://longnankejia.pages.dev/api/ai/audio/transcriptions'
         : '/api/ai/audio/transcriptions',
-      // 实测同一句普通话（3.5 秒，离线合成）：SenseVoiceSmall 要 40.7～97.4 秒，
-      // 还把"蓝染/制靛"听成"兰染/质垫"；Qwen3-ASR-1.7B 0.7～12 秒且逐字正确。
+      // 优先使用 Qwen3-ASR，限流或临时故障时用同一录音请求一次 SenseVoiceSmall。
       model: 'Qwen/Qwen3-ASR-1.7B',
       language: 'zh',
       maxMs: 20000,

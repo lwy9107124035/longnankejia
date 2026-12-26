@@ -204,6 +204,24 @@ test('supported content is answered while an unknown parameter is marked as a pa
   assert.equal(answer.source, 'api'); assert.equal(answer.partial, true); assert.match(answer.text, /用脚踏驱动/); assert.match(answer.text, /尚未记载“99转”/); assert.doesNotMatch(answer.text, /尚未记载“如何/);
 });
 
+test('conflicting ages are explained using the actual interview record, including on empty drafts and outages', async () => {
+  const s = setup();
+  s.setDraft({ parts: [], gaps: ['现在几岁'] });
+  for (const engine of [s.api(), s.rules()]) {
+    const answer = await engine.ask('黄竹英现在几岁？');
+    assert.equal(answer.route, 'uncovered-detail');
+    assert.match(answer.text, /访谈.*黄竹英.*年龄.*不同表述.*不能.*几岁/);
+    assert.doesNotMatch(answer.text, /\d+岁|级别|带尺|合作/);
+    assert.ok(answer.sources.some(source => source.quote.includes('不同表述')));
+  }
+  s.fail();
+  const answer = await s.api().ask('请问黄竹英今年多大？');
+  assert.equal(answer.route, 'uncovered-detail');
+  assert.notEqual((await s.api().ask('廖秋华现在几岁？')).route, 'uncovered-detail');
+  assert.notEqual((await s.api().ask('黄竹英和谁合作？')).route, 'uncovered-detail');
+  assert.notEqual((await s.api().ask('黄竹英几岁开始学习织带？')).route, 'uncovered-detail');
+});
+
 test('an empty model draft cannot turn existing evidence into a whole-topic refusal', async () => {
   const s = setup(); s.setDraft({ parts: [], gaps: ['具体温度'] });
   const answer = await s.api().ask('蓝染的具体温度是多少？'); assert.equal(answer.source, 'rules'); assert.equal(answer.route, 'unanswered'); assert.ok(answer.sources.length); assert.notEqual(answer.route, 'uncovered');
@@ -233,6 +251,10 @@ test('unavailable or incomplete source checking falls back without displaying th
 test('upstream failures expose a retryable state and source links without unrelated excerpts or reasoning_content', async () => {
   const s = setup(), engine = s.api(); s.fail();
   const answer = await engine.ask('杨村竹编和日本竹艺的工具有哪些区别？'); assert.equal(answer.source, 'rules'); assert.match(answer.text, /未能完成回答/); assert.doesNotMatch(answer.text, /度篾齿/); assert.ok(answer.sources.length);
+  assert.equal(answer.showExcerpts, false);
+  const overview = await engine.ask('什么是客家蓝染？');
+  assert.equal(overview.showExcerpts, true);
+  assert.ok(overview.sources.some(s => s.quote.includes('蓝草植物制取靛蓝')));
   const t = setup(); t.setResponse({ choices: [{ message: { content: '', reasoning_content: '不能展示的内部思考' } }] });
   const missing = await t.api().ask('蓝染具体发酵温度是多少？'); assert.equal(missing.source, 'rules'); assert.doesNotMatch(missing.text, /内部思考/);
 });

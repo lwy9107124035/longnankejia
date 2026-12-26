@@ -522,6 +522,7 @@ input { font-family: inherit; }
 .msg-sources ul { margin: 0; padding-left: 18px; }
 .msg-sources li { margin: 5px 0; overflow-wrap: anywhere; }
 .msg-sources a { color: var(--primary-deep); text-underline-offset: 3px; }
+.msg-source-quote { margin: 4px 0 10px; padding-left: 9px; border-left: 2px solid var(--primary-soft); color: var(--ink-soft); white-space: pre-line; }
 
 /* ---------- 文化典藏 ---------- */
 .dc-toolbar { display: flex; gap: 6px; margin-bottom: 8px; }

@@ -20,6 +20,11 @@ for (const records of [false, true]) test(`published science grounds answers and
   content.kepuCustom = Array.from({ length: 110 }, (_, i) => ({ id: 'a-' + String(i).padStart(3, '0'), name: '合成测试内容' + i, detail: '无关内容。' })).concat(cards.filter(card => card.id !== 'guanxi'));
   content.kepuEdited.guanxi = cards[2];
   content.kepuDeleted = ['festival'];
+  content.kbCustom = [{
+    id: 'yan-paragraph', title: '营建年表', keywords: ['营建年表'],
+    answer: '燕翼围始建于清顺治七年（1650），康熙十六年（1677）完工。',
+    sources: [{ title: '年表原文', url: 'https://longnankejia.pages.dev/#/science?item=yan' }]
+  }];
   if (records) {
     backend.sqlite.exec(read('migrations/admin/0002_content_records.sql'));
     await migrateRecordStorage(backend.db, { value: content, revision: 0 });
@@ -43,6 +48,10 @@ for (const records of [false, true]) test(`published science grounds answers and
     assert.doesNotMatch(ranked.chunks.map(chunk => chunk.text).join('\n'), /明万历|<p>|旧概述/);
   }
   assert.ok(new device.window.AnswerEngine.RulesEngine().rank('推荐客家童谣').chunks.some(chunk => chunk.entry.id === 'live-science-song'));
+  await device.store.searchKnowledge('营建年表');
+  const excerpt = new device.window.AnswerEngine.RulesEngine().rank('营建年表').chunks[0];
+  assert.equal(excerpt.entry.id, 'yan-paragraph');
+  assert.equal(excerpt.sources[0].url, '#/science?item=yan');
   const update = structuredClone(content); update.kepuCustom.find(card => card.id === 'yan').detail = '燕翼围修订后的测试说明，清顺治七年1650始建。';
   if (records) {
     // Exercise the real optimistic update API rather than changing a client cache.
@@ -55,6 +64,7 @@ for (const records of [false, true]) test(`published science grounds answers and
     await device.store.syncWithCloud();
   }
   assert.match(device.store.getAnswerEntries().find(entry => entry.id === 'live-science-yan').answer, /修订后的/);
+  assert.ok(!device.store.getAnswerEntries().some(entry => entry.id === 'yan-paragraph'), 'a removed paragraph is no longer evidence');
 });
 
 test('retired customs disappear from active collection, science and answer topics', () => {

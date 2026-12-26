@@ -101,6 +101,10 @@ for (const records of [false, true]) test(`collection reads published science an
   assert.match(document.getElementById('dcDetailBody').innerHTML, /燕翼围最新测试原文/);
   assert.equal(device.window.Diancang.search('燕翼围最新测试原文')[0].item.name, '燕翼围');
   assert.equal(device.window.Diancang.findRelatedVideos('花带').some(item => item.name === '龙南客家织带制作技艺'), true);
+  assert.equal(device.window.Diancang.findRelatedVideos('你们在做什么', '介绍客家织带和采茶戏。').length, 0);
+  assert.equal(device.window.Diancang.findRelatedVideos('请问你是谁？', '欢迎了解龙南客家织带制作技艺。').length, 0);
+  assert.equal(device.window.Diancang.findRelatedVideos('龙南有什么文化？', '比如花带。').length, 0);
+  assert.ok(device.window.Diancang.findRelatedVideos('花带怎么织？').some(item => item.name === '龙南客家织带制作技艺'));
   assert.equal(device.window.Diancang.videoExhibits().some(rec => rec.item.name === '关西新围'), false, 'cannot borrow the 乌石围 recording');
   const ranked = new device.window.AnswerEngine.RulesEngine().rank('客家一桌菜');
   assert.ok(ranked.chunks.length); assert.doesNotMatch(ranked.chunks.map(chunk => chunk.text).join(''), /十三道/);

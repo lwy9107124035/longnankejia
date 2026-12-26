@@ -431,6 +431,7 @@
     var rest = args.slice(1).join(' ');
     var hits = [];
     if (!data || (!q && !rest)) return hits;
+    if (window.AnswerEngine && window.AnswerEngine.isIdentity && window.AnswerEngine.isIdentity(q)) return hits;
 
     // 对比类问题，用户意在比较概念，若未提及方言/发音/视频/原声则不推荐视频
     var isComparative = /对比|区别|异同|不同|相似|相同|共同/.test(q);
@@ -452,13 +453,8 @@
             inQ = alias.some(function (w) { return w.length >= 2 && q.indexOf(w) !== -1; });
           }
         }
-        var namedInA = false;
-        if (rest) {
-          if (it.name.length >= 2 && rest.indexOf(it.name) !== -1) namedInA = true;
-          else {
-            namedInA = alias.some(function (w) { return w.length >= 2 && rest.indexOf(w) !== -1; });
-          }
-        }
+        // Short aliases are intentional in a question, often incidental in a reply.
+        var namedInA = it.name.length >= 2 && rest.indexOf(it.name) !== -1;
         if (inQ || namedInA) hits.push(it);
       });
     });

@@ -153,7 +153,8 @@
   };
   RulesEngine.prototype.rank = function (question) {
     var self = this, q = cleanQuestion(question), queryTerms = tokens(q), subjects = this.subjects(q);
-    var overviewQuery = this.aliases.some(function (alias) { return q.replace(/^(什么是|何谓|请介绍一下|介绍一下|介绍|讲讲|说说)/, '').replace(/(是什么|吧)$/, '') === alias.word; });
+    var overviewSubject = q.replace(/^(什么是|何谓|请介绍一下|介绍一下|介绍|讲讲|说说)/, '').replace(/(是什么|吧)$/, '');
+    var overviewQuery = this.aliases.some(function (alias) { return overviewSubject === alias.word; });
     var requestedSubjects=subjects.slice();
     if(/其他地方|其他地区|别的地方|别处|外地|相近的地方/.test(q)){
       this.entries.forEach(function(entry){if((entry.topics || []).some(function(topic){return subjects.indexOf(topic)!==-1;}))subjects=unique(subjects.concat(entry.relatedTopics || []));});
@@ -172,7 +173,8 @@
       var eligible = anchored || specific.length > 0 || (covered >= 3 && covered / Math.max(1,queryTerms.length) >= 0.55);
       // Shared words such as “纹样” cannot choose a different explicitly named craft.
       if (subjects.length && !anchored) eligible = false;
-      var facetScore=0;
+      // Prefer the paragraph that defines the named subject over a longer aside.
+      var facetScore = overviewQuery && heading === overviewSubject && text.includes(overviewSubject) && !chunk.legend ? 6 : 0;
       facets.forEach(function(facet){if(facet.query.test(q)){
         if(facet.words.test(heading))facetScore+=16;
         if(facet.words.test(text))facetScore+=3;
@@ -243,7 +245,26 @@
     if (shared) text += '名称中的“' + shared + '”也不能作为判断依据。';
     return { text: text, source: 'rules', route: 'uncovered-detail', matched: subject, sources: sourcesOf(entries), references: [subject] };
   };
+  // A person's name can be an alias for a whole craft. Only use an explicit
+  // conflict about that same person, never a different practitioner in the entry.
+  function ageConflict(ranked, question) {
+    var ask = cleanQuestion(question).match(/^([\u4e00-\u9fff]{2,5}?)的?(?:现在|今年|目前)?(?:几岁|多大(?:年纪|年龄)?|年龄(?:是|有)?多少|多少岁)(?:了|呢|啊)?$/);
+    if (!ask) return null;
+    for (var chunk of ranked.chunks) {
+      if (chunk.legend || !chunk.sources.length) continue;
+      var conflict = chunk.text.split(/[。！？；\n]/).find(function (line) {
+        return (line.includes(ask[1] + '年龄') || line.includes(ask[1] + '的年龄')) &&
+          /不同表述|说法不一|记录不一致|记载不一/.test(line) && /不能据此|无法核实|不能确认/.test(line);
+      });
+      if (!conflict) continue;
+      var refs = chunk.sources.map(function (ref) { return Object.assign({}, ref, { quote: conflict }); });
+      return { text: conflict.trim() + '。', source: 'rules', route: 'uncovered-detail', matched: ask[1],
+        sources: sourcesOf([{ sources: refs }]) };
+    }
+    return null;
+  }
   RulesEngine.prototype.nearest = function (ranked, question, reason) {
+    var conflict = ageConflict(ranked, question); if (conflict) return conflict;
     var gap = this.presenceGap(question); if (gap) return gap;
     var chunks = ranked.chunks || [], entries = [];
     if (!chunks.length) return { text:'馆内现有资料暂未收录这方面内容，目前没有覆盖到这个问题。您可以补充具体的展品名称、器物或民俗项目，我再为您详细介绍。', source:'rules', fallback:true, route:'uncovered', sources:[], reason:reason || 'offline' };
@@ -332,7 +353,9 @@
   function unanswered(local, ranked, question, reason) {
     var answer = local.nearest(ranked, question, reason);
     if (answer.route !== 'evidence') return answer;
-    answer.text = '这次未能完成回答，请重试；也可先查看下方的相关原文。';
+    answer.text = reason === 'rate-limited' ? '问答服务繁忙，请稍后重试。' : '这次未能完成回答，请重试。';
+    answer.showExcerpts = local.route(question, ranked) === 'overview' && answer.sources.some(function (ref) { return ref.quote; });
+    if (answer.sources.length) answer.text += answer.showExcerpts ? '可以先查看下方的相关原文。' : '可以先查看下方的资料出处。';
     answer.route = 'unanswered';
     return answer;
   }
@@ -402,11 +425,14 @@
     else if(route==='overview' && ranked.hit.entry.id==='about-project')response=delay().then(function(){return overview(ranked,resolved);});
     else if(!ranked.chunks.length)response=delay().then(function(){return local.nearest(ranked,resolved,'no-evidence');});
     else if(!(this.cfg.apiKey || this.cfg.proxyUrl))response=delay().then(function(){return local.nearest(ranked,resolved,'unconfigured');});
-    else response=this.callApi(String(question || ''),ranked).catch(function(err){console.warn('[answer-engine] 资料整理请求失败：',err.message);return unanswered(local,ranked,resolved,err.name==='AbortError'?'timeout':'api-error');});
+    else response=this.callApi(String(question || ''),ranked).catch(function(err){
+      console.warn('[answer-engine] 资料整理请求失败：',err.message);
+      return unanswered(local,ranked,resolved,err.name==='AbortError'?'timeout':err.message==='API HTTP 429'?'rate-limited':'api-error');
+    });
     return response.then(function(answer){local.remember(question,resolved,answer);return answer;});
   };
   var current=null;
-  window.AnswerEngine={RulesEngine:RulesEngine,ApiEngine:ApiEngine,getEngine:function(){if(!current){var cfg=window.Store?window.Store.getEffectiveAi():((window.APP_CONFIG && window.APP_CONFIG.ai)||{});current=cfg.mode==='api'?new ApiEngine():new RulesEngine();}return current;},ask:async function(q){
+  window.AnswerEngine={RulesEngine:RulesEngine,ApiEngine:ApiEngine,isIdentity:isIdentity,getEngine:function(){if(!current){var cfg=window.Store?window.Store.getEffectiveAi():((window.APP_CONFIG && window.APP_CONFIG.ai)||{});current=cfg.mode==='api'?new ApiEngine():new RulesEngine();}return current;},ask:async function(q){
     var previous=this.getEngine(),local=previous._fallback||previous;
     if(window.Store&&window.Store.searchKnowledge&&!local.converse(q)){
       try{await window.Store.searchKnowledge(local.resolve(q));}

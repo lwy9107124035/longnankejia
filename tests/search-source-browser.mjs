@@ -28,6 +28,8 @@ for (const engine of ['chromium', 'webkit']) {
   const browser = await (engine === 'chromium' ? chromium : webkit).launch(engine === 'chromium' ? { executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true } : {});
   try {
     const context = await browser.newContext({ viewport: engine === 'chromium' ? { width: 1280, height: 900 } : { width: 390, height: 844 } });
+    // Exercise the deployed, same-origin proxy even on a machine configured for local direct requests.
+    await context.route('**/js/secrets.js*', route => route.fulfill({ contentType: 'application/javascript', body: 'window.APP_SECRETS = {};' }));
     const page = await context.newPage(); page.setDefaultTimeout(20000); page.on('pageerror', error => result.errors.push(error.message));
     await page.goto(origin + '/#/chat'); await page.waitForFunction(() => window.Store?.getSyncStatus().cloudLoaded);
     await page.locator('#chatSearchInput').fill('围');

@@ -1077,15 +1077,26 @@
         keywords: aliases.concat(rhyme ? ['童谣', '客家童谣', '儿歌'] : []), answer: answer,
         sources: [{ title: '科普 · ' + name, url: '#/science?item=' + encodeURIComponent(card.id) }] });
     });
-    function superseded(source) {
+    // A teacher can index a paragraph under a different topic. Keep that entry
+    // only while the published card still contains the quoted paragraph.
+    var customIds = new Set(visibleContent('kbCustom', []).map(function (entry) { return entry.id; }));
+    function scienceId(source) {
       var match = String(source.url || '').match(/#\/science\?item=([^&]+)/);
-      if (!match) return false;
-      try { return replaced.has(decodeURIComponent(match[1])); }
-      catch (error) { if (error instanceof URIError) return false; throw error; }
+      if (!match) return null;
+      try { return decodeURIComponent(match[1]); }
+      catch (error) { if (error instanceof URIError) return null; throw error; }
     }
+    var liveById = new Map(live.map(function (entry) { return [scienceId(entry.sources[0]), entry]; }));
+    function superseded(source) { return replaced.has(scienceId(source)); }
     var entries = baseEntries.flatMap(function (entry) {
       var sources = entry.sources || [];
       if (!sources.some(superseded)) return [entry];
+      if (customIds.has(entry.id) && sources.length === 1 && typeof entry.answer === 'string' && entry.answer.trim()) {
+        var card = liveById.get(scienceId(sources[0]));
+        if (card && card.title !== entry.title && card.answer.split(/\n+/).some(function (line) {
+          return line.trim() === entry.answer.trim();
+        })) return [Object.assign({}, entry, { sources: card.sources })];
+      }
       var sections = String(entry.answer || '').split(/\n\n科普补充｜/);
       if (sections.length === 1) return [];
       var kept = sources.filter(function (source) { return !superseded(source); });

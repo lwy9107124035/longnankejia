@@ -3,7 +3,7 @@
  *
  * 为什么不用浏览器自带的 webkitSpeechRecognition：Chrome 那套识别是把音频发到
  * 谷歌服务器再返回结果的，馆里（以及国内多数网络）根本连不上，点了只会转圈到超时。
- * 这里走国内可直连的 ASR 接口（硅基流动 SenseVoice，和问答用的是同一个 key），
+ * 这里走国内可直连的 ASR 接口（硅基流动 Qwen3-ASR，繁忙时备用 SenseVoice），
  * 录音用 MediaRecorder，全程只依赖"能访问 api.siliconflow.cn"这一件事。
  *
  * 三条硬要求：
@@ -134,16 +134,24 @@
     var headers = {};
     var key = apiKey();
     if (key) headers.Authorization = 'Bearer ' + key;
-    fetch(key ? settings.url : settings.proxyUrl, {
-      method: 'POST',
-      headers: headers,
-      body: form,
-      signal: ctl.signal
+    function send() {
+      return fetch(key ? settings.url : settings.proxyUrl, {
+        method: 'POST', headers: headers, body: form, signal: ctl.signal
+      });
+    }
+    send().then(function (r) {
+      // A server-backed deployment already retries once in its proxy.
+      if (key && settings.model === 'Qwen/Qwen3-ASR-1.7B' && [429, 502, 503, 504].indexOf(r.status) >= 0
+          && myTask === seq && !ctl.signal.aborted) {
+        form.set('model', 'FunAudioLLM/SenseVoiceSmall');
+        return send();
+      }
+      return r;
     }).then(function (r) {
-      done();
-      if (!r.ok) return r.text().then(function (t) { throw new Error('HTTP ' + r.status + ' ' + t.slice(0, 60)); });
+      if (!r.ok) throw Object.assign(new Error('ASR request failed'), { status: r.status });
       return r.json();
     }).then(function (d) {
+      done();
       if (myTask !== seq) return;
       var text = String((d && d.text) || '').replace(/[\u2028\u2029]/g, ' ').trim();
       if (!text || text === '🎼') { finish('没听清，再说一次？'); return; }
@@ -159,10 +167,11 @@
       // 等太久、连不上、服务报错，观众下一步该做的不一样，不能都糊成一句"没回应"
       finish(timedOut ? '语音识别等了 ' + Math.round(cfg().timeoutMs / 1000)
           + ' 秒没回话，说短一点再试；文字输入照常可用'
+        : err && (err.status === 429 || err.status === 503)
+          ? '语音识别服务繁忙，请稍后再试。已输入的文字会保留。'
         : (err && err.name) === 'TypeError'
           ? '连不上语音识别服务（网络不通或被拦），文字输入照常可用'
-          : '语音识别服务报错（' + String((err && err.message) || err).slice(0, 40)
-            + '），文字输入照常可用');
+          : '语音识别服务报错，请稍后再试。文字输入照常可用。');
     });
   }
 

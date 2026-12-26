@@ -227,6 +227,65 @@ test('validates audio form fields and body size before forwarding', async () => 
   });
 });
 
+test('upstream audio throttling switches model once, preserving audio, language and the original deadline', async () => {
+  for (const status of [200, 429]) {
+    const calls = [];
+    await withFakeFetch(async (url, init) => {
+      const form = await new Response(init.body).formData();
+      calls.push({ url, signal: init.signal, model: form.get('model'), language: form.get('language'), audio: await form.get('file').text() });
+      return calls.length === 2 && status === 200 ? Response.json({ text: '龙南围屋' }) : Response.json({ error: DUMMY_KEY }, { status: 429 });
+    }, async () => {
+      const form = new FormData();
+      form.set('file', new Blob(['same clip'], { type: 'audio/webm' }), 'clip.webm');
+      form.set('model', 'Qwen/Qwen3-ASR-1.7B');
+      form.set('language', 'zh');
+      const result = await onAudio(request('/api/ai/audio/transcriptions', { method: 'POST', body: form,
+        headers: { 'CF-Connecting-IP': 'audio-throttling-test' } }), { env });
+      assert.equal(result.status, status);
+      const data = await result.json();
+      if (status === 200) assert.equal(data.text, '龙南围屋');
+      else assert.doesNotMatch(JSON.stringify(data), new RegExp(DUMMY_KEY));
+    });
+    assert.deepEqual(calls.map(c => c.model), ['Qwen/Qwen3-ASR-1.7B', 'FunAudioLLM/SenseVoiceSmall']);
+    assert.ok(calls.every(c => c.url === 'https://api.siliconflow.cn/v1/audio/transcriptions' &&
+      c.signal === calls[0].signal && c.language === 'zh' && c.audio === 'same clip'));
+  }
+});
+
+test('a throttled chat can recover once, without changing the requested model or repeating a permanent failure', async () => {
+  for (const first of [429, 401]) {
+    let count = 0;
+    await withFakeFetch(async (_url, init) => {
+      count++;
+      assert.equal(JSON.parse(init.body).model, chatPayload.model);
+      if (count === 1) return new Response(null, { status: first, headers: { 'Retry-After': '0' } });
+      return Response.json({ choices: [{ message: { content: '成功' } }] });
+    }, async () => {
+      const response = await onChat(request('/api/ai/chat/completions', { method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': 'chat-throttling-test' }, body: JSON.stringify(chatPayload) }), { env });
+      assert.equal(response.status, first === 429 ? 200 : first);
+    });
+    assert.equal(count, first === 429 ? 2 : 1);
+  }
+});
+
+test('long retry windows and client cancellation suppress a second upstream request', async () => {
+  for (const canceled of [true, false]) {
+    const controller = new AbortController();
+    let calls = 0;
+    await withFakeFetch(async () => {
+      calls++;
+      if (canceled) controller.abort();
+      return new Response(null, { status: 429, headers: { 'Retry-After': canceled ? '1' : '60' } });
+    }, async () => {
+      const result = await onChat(request('/api/ai/chat/completions', { method: 'POST', signal: controller.signal,
+        headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': 'chat-retry-timeout' }, body: JSON.stringify(chatPayload) }), { env });
+      assert.equal(result.status, canceled ? 502 : 429);
+      assert.equal(calls, 1);
+    });
+  }
+});
+
 test('forwards only allowed audio fields to the fixed transcription endpoint', async () => {
   await withFakeFetch(async (url, init) => {
     assert.equal(url, 'https://api.siliconflow.cn/v1/audio/transcriptions');
