@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import {categoryAccountingSql} from './helpers/load-integrity.mjs';
 import {createAdminBackend} from './helpers/admin-harness.mjs';
 import {migrateRecordStorage, recordsManifest, readRecordState, recordChangeSnapshot, writeRecordState} from '../functions/_lib/admin-records.js';
 const schema=globalThis.HeritageContent;
@@ -14,7 +15,9 @@ async function setup(t,cards=[]) {
 }
 function accounting(site,manifest) {
   const rows=site.sqlite.prepare('SELECT kind,COUNT(*) AS count FROM admin_content_items WHERE generation=? AND value!=\'null\' GROUP BY kind').all(manifest.generation);
-  const actual=Object.fromEntries(rows.map(row=>[row.kind,row.count]));
+  const categories=site.sqlite.prepare(categoryAccountingSql).all();
+  const actual=Object.fromEntries([...rows,...categories].map(row=>[row.kind,row.count]));
+  for(const row of categories)assert.equal(manifest.counts[row.kind],row.count,row.kind);
   for(const [kind,count] of Object.entries(manifest.counts)) if(!kind.includes('/media/'))assert.equal(count,actual[kind]||0,kind);
   const total=site.sqlite.prepare('SELECT SUM(length(CAST(value AS BLOB))) AS bytes FROM admin_content_items WHERE generation=?').get(manifest.generation).bytes;
   assert.equal(manifest.bytes,total);assert.equal(Object.hasOwn(manifest,'_writeClaim'),false);
