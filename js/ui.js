@@ -132,12 +132,12 @@
       });
     }
 
-    function addSources(bubble, sources, showExcerpts) {
+    function addSources(bubble, sources, showExcerpts, openSources) {
       if (!Array.isArray(sources) || !sources.length) return;
       var details = el('details', 'msg-sources');
       var summary = el('summary');
       summary.textContent = showExcerpts ? '相关原文' : '资料出处';
-      details.open = !!showExcerpts;
+      details.open = !!showExcerpts || !!openSources;
       details.appendChild(summary);
       var list = el('ul');
       var seen = [];

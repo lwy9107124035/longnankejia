@@ -81,7 +81,7 @@
           } else if (result.route === 'uncovered-detail') {
             statusEl.textContent = '回答方式：资料未记载该细节';
           } else if (result.route === 'unanswered') {
-            statusEl.textContent = '回答状态：本次未完成';
+            statusEl.textContent = result.reason === 'service-auth' ? '资料检索 · 在线问答暂不可用' : '回答状态：本次未完成';
           } else if (result.matched) {
             statusEl.textContent = result.fallback ? '回答方式：馆内资料节选' : '回答方式：馆内资料';
           } else if (result.nearest) {
@@ -94,7 +94,7 @@
           }
         }
 
-        window.UI.Chat.addSources(bubble, result.sources, result.showExcerpts);
+        window.UI.Chat.addSources(bubble, result.sources, result.showExcerpts, result.openSources);
         attachVideos(bubble, question, result.text, result);
       });
     }).catch(function (err) {

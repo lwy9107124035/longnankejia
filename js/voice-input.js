@@ -199,6 +199,8 @@
       var busy = err && (err.status === 429 || err.status === 503);
       finish(timedOut ? '语音识别等了 ' + Math.round(cfg().timeoutMs / 1000)
           + ' 秒没回话，说短一点再试；文字输入照常可用'
+        : err && err.status === 401
+          ? '语音服务暂不可用，可输入文字或在科普页搜索。'
         : busy
           ? '语音识别服务繁忙，请稍后再试。已输入的文字会保留。'
         : (err && err.name) === 'TypeError'

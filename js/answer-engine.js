@@ -396,6 +396,11 @@
     answer.text = reason === 'rate-limited' ? '问答服务繁忙，请稍后重试。' : '这次未能完成回答，请重试。';
     answer.showExcerpts = local.route(question, ranked) === 'overview' && answer.sources.some(function (ref) { return ref.quote; });
     if (answer.sources.length) answer.text += answer.showExcerpts ? '可以先查看下方的相关原文。' : '可以先查看下方的资料出处。';
+    if (reason === 'service-auth') {
+      answer.text = '在线问答暂时不可用。' + (answer.showExcerpts ? '以下是查到的馆内原文。' :
+        answer.sources.length ? '可点开下方资料查看原文。' : '可在科普页搜索相关资料。');
+      answer.openSources = true;
+    }
     answer.route = 'unanswered';
     return answer;
   }
@@ -467,7 +472,10 @@
     else if(!(this.cfg.apiKey || this.cfg.proxyUrl))response=delay().then(function(){return local.nearest(ranked,resolved,'unconfigured');});
     else response=this.callApi(String(question || ''),ranked).catch(function(err){
       console.warn('[answer-engine] 资料整理请求失败：',err.message);
-      return unanswered(local,ranked,resolved,err.name==='AbortError'?'timeout':err.message==='API HTTP 429'?'rate-limited':'api-error');
+      var reason = err.name === 'AbortError' ? 'timeout' : 'api-error';
+      if (err.message === 'API HTTP 429') reason = 'rate-limited';
+      if (err.message === 'API HTTP 401') reason = 'service-auth';
+      return unanswered(local, ranked, resolved, reason);
     });
     return response.then(function(answer){local.remember(question,resolved,answer);return answer;});
   };

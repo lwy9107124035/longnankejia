@@ -30,7 +30,7 @@ function setup(custom) {
   vm.createContext(sandbox);
   for (const file of ['content-schema.js', 'knowledge-base.js', 'store.js', 'answer-engine.js']) vm.runInContext(fs.readFileSync(new URL('../js/' + file, import.meta.url), 'utf8'), sandbox);
   if (custom) window.Store.addEntry(custom);
-  return { window, generations, audits, requests, timers, setDraft: value => { draft = value; }, setAudit: value => { audit = value; }, setResponse: value => { response = value; }, fail: () => { reject = true; }, failAudit: () => { rejectAudit = true; }, advanceGeneration: ms => { generationElapsed = ms; }, rules: () => new window.AnswerEngine.RulesEngine(), api: () => new window.AnswerEngine.ApiEngine() };
+  return { window, generations, audits, requests, timers, unauthorized: () => { sandbox.fetch = async () => ({ ok: false, status: 401 }); }, setDraft: value => { draft = value; }, setAudit: value => { audit = value; }, setResponse: value => { response = value; }, fail: () => { reject = true; }, failAudit: () => { rejectAudit = true; }, advanceGeneration: ms => { generationElapsed = ms; }, rules: () => new window.AnswerEngine.RulesEngine(), api: () => new window.AnswerEngine.ApiEngine() };
 }
 const wheel = { id: 'custom-wheel', title: '陶轮', topics: ['陶轮'], keywords: ['陶轮', '脚踏'], answer: '馆内记录使用脚踏陶轮。', sources: [{ title: '用户展品记录', url: 'https://example.com/record' }] };
 
@@ -321,4 +321,20 @@ test('public answers and source labels contain no internal document filenames', 
     const answer = await engine.ask(q); assert.doesNotMatch(answer.text, /非遗\.docx|\.docx|\.pdf|用户下载PDF/i);
     for (const source of answer.sources || []) assert.doesNotMatch(source.title, /非遗\.docx|\.docx|\.pdf|用户下载PDF/i);
   }
+});
+
+test('when the service rejects its credentials, visitors get original sources without unreviewed answers or retry loops', async () => {
+  const s = setup();
+  s.unauthorized();
+  const engine = s.api();
+  const overview = await engine.ask('介绍一下土窑鸡制作技艺');
+  assert.equal(overview.route, 'unanswered');
+  assert.equal(overview.reason, 'service-auth');
+  assert.equal(overview.showExcerpts, true);
+  assert.ok(overview.sources.some(source => /土窑鸡/.test(source.quote)));
+  const detail = await engine.ask('象塘房围四角有什么建筑？');
+  assert.equal(detail.showExcerpts, false);
+  assert.equal(detail.openSources, true);
+  assert.ok(detail.sources.length);
+  assert.doesNotMatch(detail.text, /重试|401|HTTP|1662|面阔/);
 });
