@@ -410,8 +410,10 @@
   async function cloudRequest(body, publicOnly, knownRevision, query) {
     if (typeof fetch === 'undefined') throw new Error('当前环境不能连接管理服务器');
     var controller = new AbortController();
-    var timer = setTimeout(function () { controller.abort(); }, 60000);
     var session = publicOnly ? null : getSession();
+    // A stalled visitor read should promptly fall back to the last public copy.
+    // Keep the full deadline for editing, uploads and authenticated reads.
+    var timer = setTimeout(function () { controller.abort(); }, !body && !session ? 15000 : 60000);
     var headers = {};
     var retryable = !body || ['update_content', 'store_media'].indexOf(body.action) >= 0 || (body.chunked === true && /^[a-f0-9]{64}$/.test(body.requestId || ''));
     if (session) headers.Authorization = 'Bearer ' + session.bearer;
@@ -562,7 +564,10 @@
     if (!catalog.model || !['kbCustom', 'kbEdited', 'kepuCustom', 'kepuEdited'].some(function (field) { return catalog.counts[field]; })) return;
     query = String(query || '').trim().slice(0, 500); if (!query) return;
     var data = await cloudRequest(null, false, undefined, { format: 'search', q: query });
-    if (data.revision < cloudRevision) throw new Error('资料已更新，请重试');
+    if (data.revision !== cloudRevision) {
+      await syncWithCloud();
+      if (data.revision !== cloudRevision) throw new Error('资料已更新，请重试');
+    }
     var remote = copy(cloudBase || globalThis.HeritageContent.defaults);
     data.rows.forEach(function (row) {
       globalThis.HeritageContent.setContentCell(remote, row.key, row.value); catalog.hashes[row.key] = row.hash;
@@ -724,6 +729,7 @@
               var field = change.key.split('/')[0];
               // Empty collections are omitted from the initial record counts.
               if (catalog.model === 'records-v1') {
+                if (field === 'kepuCustom') adjustCategoryCounts(catalog.counts, previousValue, value);
                 catalog.counts[field] = (catalog.counts[field] || 0) + (change.value === null ? 0 : 1) - (previousValue == null ? 0 : 1);
               }
               catalog.summaries = catalog.summaries.filter(function (key) { return key !== change.key; });
@@ -739,7 +745,13 @@
           }
           latest.revision = cloudIncomplete ? cloudRevision : Math.max(cloudRevision || 0, data.revision);
           await mergeCloudDraft(latest, acknowledged);
-          if (data.counts) catalog.counts = data.counts;
+          if (data.counts) {
+            var hasBreakdown = Object.keys(data.counts).some(function (key) { return key.indexOf('kepuCustom/category/') === 0; });
+            if (!hasBreakdown && data.counts.kepuCustom) Object.keys(catalog.counts).forEach(function (key) {
+              if (key.indexOf('kepuCustom/category/') === 0) data.counts[key] = catalog.counts[key];
+            });
+            catalog.counts = data.counts;
+          }
           lastReadSession = null;
           if (data.content && Array.isArray(data.content.auditLogs)) write(LS.audit_logs, data.content.auditLogs);
           if (Array.isArray(data.auditLogs)) write(LS.audit_logs, data.auditLogs);
@@ -1058,26 +1070,63 @@
     return displayRecords(merged.concat(custom), 'kb');
   }
 
+  // The published text backup is read-only. Never mix it into drafts or a synced library.
+  function useScienceArchive() {
+    if (!window.scienceArchive || getSession() || publishedBundle || pending) return false;
+    var host = window.location && window.location.hostname;
+    if (host === 'codex.longnankejia-dev.pages.dev' && !catalog.counts.kepuCustom &&
+        !catalog.counts.kepuEdited && !catalog.counts.kepuDeleted &&
+        !(cloudBase && ((cloudBase.kepuCustom || []).length || (cloudBase.kepuDeleted || []).length || Object.keys(cloudBase.kepuEdited || {}).length))) return true;
+    return !cloudBase && (host === 'longnankejia.pages.dev' || host === 'lwy9107124035.github.io');
+  }
+
   function getAnswerEntries() {
     var heritage = window.Heritage || (window.UI && window.UI.Heritage);
     var cards = heritage ? heritage.list() : getHeritageCards([]);
     var baseEntries = getEntries(), corrected = new Set(baseEntries.map(function (entry) { return entry.replacesScienceId; }).filter(Boolean));
     var replaced = new Set(visibleContent('kepuDeleted', []).concat(Array.from(corrected))), live = [];
     var edits = visibleContent('kepuEdited', {});
+    var published = new Map(cards.map(function (card) { return [card.id, card]; }));
+    var snapshotAliases = new Map(), reviewed = new Map();
+    var authoritative = !useScienceArchive() && !!(cloudBase || publishedBundle);
+    baseEntries.forEach(function (entry) {
+      (entry.sources || []).forEach(function (source) {
+        var id = scienceId(source);
+        if (!id || !/^科普 · /.test(source.title)) return;
+        // Removing a custom card does not create a tombstone. Once synced, a
+        // bundled article is never evidence for a missing or not-yet-fetched row.
+        if (authoritative && !published.has(id)) replaced.add(id);
+        if (published.has(id) && source.title === '科普 · ' + published.get(id).name) {
+          // Combined exhibition topics may include siblings (e.g. 板凳龙 and 龙舟).
+          // An alias must not shadow another card's title.
+          snapshotAliases.set(id, (entry.aliases || []).filter(function (alias) {
+            return entry.id.indexOf('kb-science-') === 0 || source.title.includes(alias) || alias.includes(published.get(id).name);
+          }));
+          if (/渡江烫伤药|全鹿膏|汶龙王氏跌打药|客家刮痧|龙南黄精炮制技艺/.test(published.get(id).name)) reviewed.set(id, entry.answer);
+        }
+      });
+    });
     cards.forEach(function (card) {
       // Keep the original science card, but don't reintroduce the retired exhibit into answers.
       if (card.id === 'huangyuan' && !edits[card.id]) return;
-      // Published corrections and the two curated cultural summaries take precedence.
-      if (corrected.has(card.id) || /渡江烫伤药|全鹿膏/.test(card.name || '')) return;
+      if (corrected.has(card.id)) return;
       replaced.add(card.id);
-      var answer = globalThis.HeritageContent.plainText(card.detail);
+      var culturalSummary = /渡江烫伤药|全鹿膏|汶龙王氏跌打药|客家刮痧|龙南黄精炮制技艺/.test(card.name || '');
+      var answer = culturalSummary ? reviewed.get(card.id) : globalThis.HeritageContent.plainText(card.detail);
       if (!answer) return;
       var name = String(card.name || ''), song = name.match(/《(.+?)》/);
-      var aliases = [name, name.replace(/\s+/g, '')];
+      var compact = name.replace(/\s+/g, '');
+      var short = compact.replace(/^龙南/, '').replace(/[（(].*$/, '').replace(/制作技艺|炮制技艺|技艺|习俗|的传说故事|的故事|的传说|传说$/, '');
+      var aliases = [name, compact].concat(snapshotAliases.get(card.id) || []);
+      if (short.length >= 2 && !/^(传统|客家|地名|制作)$/.test(short)) {
+        aliases.push(short);
+        if (!globalThis.HeritageContent.reserved.kepu.includes(card.id) && /^客家.{2,}/.test(short)) aliases.push(short.slice(2));
+      }
       if (song) aliases.push(song[1].replace(/\s+/g, ''));
       var rhyme = /童谣/.test(name + ' ' + (card.tag || ''));
-      live.push({ id: 'live-science-' + card.id, title: name, topics: rhyme ? [name, '客家童谣'] : [name], aliases: Array.from(new Set(aliases)),
-        keywords: aliases.concat(rhyme ? ['童谣', '客家童谣', '儿歌'] : []), answer: answer,
+      live.push({ id: 'live-science-' + card.id, title: name, topics: [name], aliases: Array.from(new Set(aliases)),
+        keywords: Array.from(new Set(aliases.concat(rhyme ? ['童谣', '客家童谣', '儿歌'] : []))), answer: answer,
+        scienceCategory: globalThis.HeritageContent.kepuCategory(card),
         sources: [{ title: '科普 · ' + name, url: '#/science?item=' + encodeURIComponent(card.id) }] });
     });
     // A teacher can index a paragraph under a different topic. Keep that entry
@@ -1114,6 +1163,18 @@
       return [Object.assign({}, entry, { answer: answer, sources: kept })];
     });
     // Exhibit records now come through getEntries(), including administrator edits and removals.
+    if (heritage && heritage.counts) {
+      var totals = heritage.counts(cards), levels = globalThis.HeritageContent.kepuLevels;
+      Object.keys(levels).forEach(function (cat) {
+        if (!totals[cat]) return;
+        var label = levels[cat];
+        var names = cards.filter(function (card) { return card.category === cat; }).map(function (card) { return card.name; });
+        var description = '龙南科普页“' + label + '”栏目当前收录' + totals[cat] + '张卡片。';
+        if (names.length) description += (names.length === totals[cat] && names.length <= 20 ? '栏目内容有' : '其中包括') + names.slice(0, 20).join('、') + '。';
+        live.push({ id: 'science-index-' + cat, title: label, topics: [label], keywords: [label],
+          answer: description, sources: [{ title: '科普栏目 · ' + label, url: '#/science' }] });
+      });
+    }
     return live.concat(entries);
   }
 
@@ -1227,6 +1288,34 @@
   }
 
   /* ---------- 科普模块卡片管理 ---------- */
+
+  function adjustCategoryCounts(counts, before, after) {
+    var key = globalThis.HeritageContent.categoryCounter;
+    if (before) counts[key(before)] = (counts[key(before)] || 0) - 1;
+    if (after) counts[key(after)] = (counts[key(after)] || 0) + 1;
+  }
+  function getScienceCounts(cards, isCustom) {
+    var schema = globalThis.HeritageContent, totals = { all: 0 };
+    var paged = catalog.model && !useScienceArchive();
+    var counts = Object.assign({}, catalog.counts);
+    if (paged && pending && getSession()) changedCells().forEach(function (change) {
+      if (change.key.indexOf('kepuCustom/') !== 0) return;
+      adjustCategoryCounts(counts, change.before, change.value);
+      counts.kepuCustom = (counts.kepuCustom || 0) + Number(!!change.value) - Number(!!change.before);
+    });
+    Object.keys(schema.kepuCategories).forEach(function (cat) {
+      totals[cat] = paged ? counts[schema.categoryCounter({ category: cat })] || 0 : 0;
+    });
+    if (paged) totals.all = counts.kepuCustom || 0;
+    // Paged records are already counted in the manifest. Only add visible built-ins.
+    cards.forEach(function (card) {
+      if (paged && isCustom(card)) return;
+      totals.all++;
+      var cat = schema.kepuCategory(card);
+      if (cat) totals[cat]++;
+    });
+    return totals;
+  }
 
   function getHeritageCards(defaultCards) {
     var base = Array.isArray(defaultCards) ? defaultCards.slice() : [];
@@ -1533,6 +1622,9 @@
 
     // 科普卡片
     getHeritageCards: getHeritageCards,
+    getScienceCounts: getScienceCounts,
+    useScienceArchive: useScienceArchive,
+    getScienceArchive: function (base) { return displayRecords(window.scienceArchive(base), 'kepu'); },
     addHeritageCard: addHeritageCard,
     updateHeritageCard: updateHeritageCard,
     deleteHeritageCard: deleteHeritageCard,

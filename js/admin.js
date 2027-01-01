@@ -768,12 +768,7 @@
 
   /* ==================== 2. 科普模块动态管理 ==================== */
   var kepuCurSource = 'all';
-  var kepuCategories = Object.assign({
-    craft: '🧶 传统技艺',
-    arch: '🏯 建筑聚落',
-    folk: '🏮 民俗曲艺',
-    food: '🍲 客家美食'
-  }, globalThis.HeritageContent.kepuLevels);
+  var kepuCategories = globalThis.HeritageContent.kepuCategories;
   var listPages = {};
   function listSlice(rows, key) {
     if (!window.Store.getCatalog().model) return rows;
@@ -970,7 +965,7 @@
           editingKepuId = null;
           showKepuForm({
             name: card.name + ' (复制模板)',
-            category: card.category || 'craft',
+            category: card.category || '',
             icon: card.icon,
             tag: card.tag,
             accent: card.accent,
@@ -1085,7 +1080,7 @@
 
     var initialImg = card ? (card.imageUrl || card.image || '') : '';
     var initialVid = card ? (card.videoUrl || card.video || '') : '';
-    var initialCat = (card && card.category) ? card.category : 'craft';
+    var initialCat = globalThis.HeritageContent.kepuCategory(card);
 
     form.innerHTML =
       '<div class="admin-form-box">' +
@@ -1096,8 +1091,9 @@
       '      <input type="text" id="kpName" class="admin-input" value="' + esc(card ? card.name : '') + '" placeholder="例如：龙南大漆">' +
       '    </div>' +
       '    <div style="width:130px">' +
-      '      <label class="admin-label">所属板块 *</label>' +
+      '      <label class="admin-label">所属板块</label>' +
       '      <select id="kpCategory" class="admin-select" style="height:38px;padding:4px 8px">' +
+      '      <option value="">仅在全部显示</option>' +
       Object.keys(kepuCategories).map(function (key) {
         return '<option value="' + key + '"' + (initialCat === key ? ' selected' : '') + '>' + kepuCategories[key] + '</option>';
       }).join('') +
@@ -1268,7 +1264,7 @@
       var saveBtn = $('#kpSaveBtn');
       if (saveBtn.disabled) return;
       var name = $('#kpName').value.trim();
-      var category = $('#kpCategory') ? $('#kpCategory').value : 'craft';
+      var category = $('#kpCategory') ? $('#kpCategory').value : '';
       var icon = $('#kpIcon').value.trim() || '🏮';
       var tag = $('#kpTag').value.trim() || '客家非遗';
       var accent = $('#kpAccent').value;

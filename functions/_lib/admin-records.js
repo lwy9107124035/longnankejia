@@ -8,6 +8,10 @@ const privateKinds = ['_history', 'auditLogs', '_notifications'];
 const empty = () => structuredClone(DEFAULTS);
 const bytes = value => encoder.encode(value).length;
 const sourceRows = new WeakMap();
+// Older manifests have no breakdown. Never apply deltas to an incomplete baseline.
+function hasCategoryCounts(counts = {}) {
+  return Object.entries(counts).reduce((sum, [key, n]) => sum + (key.startsWith('kepuCustom/category/') ? n : 0), 0) === (counts.kepuCustom || 0);
+}
 function dialectCounters(value) {
   if (!value) return [];
   return ['dialectCustom/media/' + (schema.isAudioTrack(value) ? 'audio' : 'video')];
@@ -184,6 +188,7 @@ export async function writeRecordState(db, manifest, previous, next, { receipt }
   const expected = source?.versions && new Map(source.versions);
   const statements = [], upserts = [], removals = [], claim = crypto.randomUUID();
   const counts = {};
+  const trackCategories = hasCategoryCounts(manifest.counts);
   let delta = 0;
   const guard = "EXISTS (SELECT 1 FROM admin_state WHERE key='content' AND json_extract(value,'$.generation')=? AND json_extract(value,'$._writeClaim')=?)";
   for (const key of new Set([...before.keys(), ...after.keys()])) {
@@ -192,6 +197,10 @@ export async function writeRecordState(db, manifest, previous, next, { receipt }
     const row = await rowInfo(key, value);
     if (expected && !expected.has(key)) expected.set(key, {digest:null, revision:null});
     counts[row.kind] = (counts[row.kind] || 0) + (value === null ? 0 : 1) - (oldValue === null ? 0 : 1);
+    if (row.kind === 'kepuCustom' && trackCategories) {
+      if (oldValue) counts[schema.categoryCounter(oldValue)] = (counts[schema.categoryCounter(oldValue)] || 0) - 1;
+      if (value) counts[schema.categoryCounter(value)] = (counts[schema.categoryCounter(value)] || 0) + 1;
+    }
     if (row.kind === 'dialectCustom') {
       for (const key of dialectCounters(oldValue)) counts[key] = (counts[key] || 0) - 1;
       for (const key of dialectCounters(value)) counts[key] = (counts[key] || 0) + 1;
@@ -272,6 +281,11 @@ export async function migrateRecordStorage(db, current, { generation = crypto.ra
   const counts = {};
   for (const row of prepared) counts[row.kind] = (counts[row.kind] || 0) + (row.text === 'null' ? 0 : 1);
   for (const row of prepared.filter(row => row.kind === 'dialectCustom')) for (const key of dialectCounters(JSON.parse(row.text))) counts[key] = (counts[key] || 0) + 1;
+  for (const row of prepared) {
+    if (row.kind !== 'kepuCustom' || row.text === 'null') continue;
+    const key = schema.categoryCounter(JSON.parse(row.text));
+    counts[key] = (counts[key] || 0) + 1;
+  }
   const marker = { storage: 'records-v1', generation, counts, bytes: byteLength };
   const result = await db.batch([
     db.prepare("INSERT INTO admin_state(key,value,revision) SELECT ?,value,revision FROM admin_state WHERE key='content' AND revision=?")
@@ -335,11 +349,20 @@ export async function initialRecordPages(db, manifest) {
       FROM admin_state WHERE key IN ('content','tokens')
       UNION ALL SELECT 'page' AS source,key,kind,digest,value,0 AS revision
       FROM (${byteBoundedPage(selection,true)}) ORDER BY source,kind,key`)
-      .bind(JSON.stringify(fields),manifest.generation,manifest.generation)
+      .bind(JSON.stringify(fields),manifest.generation,manifest.generation),
+    ...(!hasCategoryCounts(manifest.counts) ? [db.prepare(
+      "SELECT json_extract(value,'$.category') AS category,COUNT(*) AS n FROM admin_content_items WHERE generation=? AND kind='kepuCustom' AND value!='null' GROUP BY 1"
+    ).bind(manifest.generation)] : [])
   ]);
   const records = result[0].results;
   const current = snapshotManifest(records.find(row => row.source === 'state' && row.key === 'content'), manifest);
   const tokens = JSON.parse(records.find(row => row.source === 'state' && row.key === 'tokens')?.value || '[]');
+  if (result[1]) {
+    for (const row of result[1].results) {
+      const key = schema.categoryCounter(row);
+      current.counts[key] = (current.counts[key] || 0) + row.n;
+    }
+  }
   const byKind=new Map(fields.map(field=>[field,[]]));
   for (const row of records) {
     if (row.source === 'page') byKind.get(row.kind).push(row);
@@ -411,7 +434,7 @@ export async function recordCounts(db, manifest) {
   return Object.fromEntries(results.map(row => [row.kind, row.count]));
 }
 export function publicRecordCounts(counts) {
-  return Object.fromEntries(Object.entries(counts).filter(([key]) => fields.includes(key) || key.startsWith('dialectCustom/media/')));
+  return Object.fromEntries(Object.entries(counts).filter(([key]) => fields.includes(key) || key.startsWith('dialectCustom/media/') || key.startsWith('kepuCustom/category/')));
 }
 
 export async function searchKnowledgeRecords(db, manifest, query) {
@@ -422,8 +445,13 @@ export async function searchKnowledgeRecords(db, manifest, query) {
   const terms = [...new Set(Array.from({ length: query.length - 1 }, (_, i) => query.slice(i, i + 2).toLowerCase()).filter(term => !/[\s，。？！、《》]/.test(term)))].slice(0, 100);
   const titleTerms = 'COALESCE((SELECT SUM(length(p.value)*20) FROM json_each(?) p WHERE instr(' + title + ',p.value)>0),0)';
   const score = 'CASE WHEN ' + titleMatch + ' THEN 1000 ELSE 0 END + COALESCE((SELECT SUM(length(k.value)*10) FROM json_each(t.value,\'$.keywords\') k WHERE ' + keywordMatch + '),0)';
-  const match = "t.value LIKE ? ESCAPE '\\' OR (" + titleMatch + ') OR EXISTS(SELECT 1 FROM json_each(t.value,\'$.keywords\') k WHERE ' + keywordMatch + ') OR (' + titleTerms + ')>=80';
+  // A two-character local name such as “织布” may be part of a much longer
+  // card title. Ignore question boilerplate instead of matching any single bigram.
+  const subject = query.replace(/\s+/g, '').replace(/^(请问|请|我想了解|介绍一下|介绍|讲讲|说说|什么是)+/, '')
+    .replace(/(是怎么做的|是怎么做|怎么做|怎么制作|是什么|有哪些|的做法|怎么唱|是哪个级别)?[啊呢吗吧。？?！!]*$/, '');
+  const shortName = subject.length === 2 && !/^(龙南|客家|什么|非遗|工艺|怎么|介绍|多少|制作)$/.test(subject);
+  const match = "t.value LIKE ? ESCAPE '\\' OR (" + titleMatch + ') OR EXISTS(SELECT 1 FROM json_each(t.value,\'$.keywords\') k WHERE ' + keywordMatch + ') OR (' + titleTerms + ')>=80' + (shortName ? ' OR instr(' + title + ',lower(?))>0' : '');
   const { results } = await db.prepare('SELECT key,digest,value FROM (SELECT *,SUM(length(CAST(value AS BLOB))) OVER (ORDER BY score DESC,key) AS runningBytes,ROW_NUMBER() OVER (ORDER BY score DESC,key) AS position FROM (SELECT t.key,t.digest,t.value,' + score + '+' + titleTerms + " AS score FROM admin_content_items t WHERE t.generation=? AND t.kind IN ('kbCustom','kbEdited','kepuCustom','kepuEdited') AND t.value!='null' AND (" + match + ') ORDER BY score DESC,t.key LIMIT 20)) WHERE runningBytes<=1800000 OR position=1')
-    .bind(query.replace(/\s+/g, ''), query, JSON.stringify(terms), manifest.generation, '%' + query.replace(/[\\%_]/g, '\\$&') + '%', query.replace(/\s+/g, ''), query, JSON.stringify(terms)).all();
+    .bind(query.replace(/\s+/g, ''), query, JSON.stringify(terms), manifest.generation, '%' + query.replace(/[\\%_]/g, '\\$&') + '%', query.replace(/\s+/g, ''), query, JSON.stringify(terms), ...(shortName ? [subject] : [])).all();
   return { ok: true, model: 'records-v1', revision: manifest.revision, rows: results.map(row => ({ key: row.key, value: JSON.parse(row.value), hash: row.digest, summary: false })), cursor: '' };
 }

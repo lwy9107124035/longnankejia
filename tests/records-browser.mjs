@@ -53,7 +53,7 @@ try {
     const author = (await backend.call({ action: 'create_token', name: '合成录入者', days: 1 }, rootSession.bearer)).data.token;
     for (const file of ['0002_content_records.sql', '0003_media_uploads.sql']) backend.sqlite.exec(fs.readFileSync(path.join(root, 'migrations/admin', file), 'utf8'));
     const content = structuredClone(globalThis.HeritageContent.defaults); content.auditLogs = [];
-    content.kepuCustom = Array.from({ length: count }, (_, index) => ({ id: 'scale-' + String(index).padStart(5, '0'), name: '规模资料' + String(index).padStart(5, '0'), category: 'craft',
+    content.kepuCustom = Array.from({ length: count }, (_, index) => ({ id: 'scale-' + String(index).padStart(5, '0'), name: '规模资料' + String(index).padStart(5, '0'), category: 'county',
       detail: '第一行\n第二行\n\n' + ('完整正文' + index + '。').repeat(160), imageUrl: '/api/media/' + images[index].id, creatorName: '合成录入者', creatorTokenId: author.id, createdAt: index + 1 }));
     content.kbCustom = Array.from({ length: 125 }, (_, index) => ({ id: 'custom-kb-' + String(index).padStart(3, '0'), title: '检索资料' + String(index).padStart(3, '0'),
       answer: '指定正文' + index, keywords: ['检索资料' + String(index).padStart(3, '0')], creatorName: '合成录入者', creatorTokenId: author.id, createdAt: index + 1 }));
@@ -75,11 +75,12 @@ try {
       await page.goto(origin + '/#/science', { waitUntil: 'domcontentloaded' });
       await page.waitForFunction(() => window.Store?.getSyncStatus().cloudLoaded);
       await check('云端总数完整，首页只读取首批摘要', async () => {
-        assert.equal(await page.locator('#hPillCustom').textContent(), String(count));
+        assert.equal(await page.locator('[data-cat="county"] .h-pill-count').textContent(), String(count));
         assert.ok(await page.locator('.h-card').count() <= 50);
         assert.equal(await page.evaluate(() => window.Store.getCatalog().model), 'records-v1');
       });
-      await page.locator('.h-cat-pill[data-cat="custom"]').click();
+      await page.locator('.h-cat-pill[data-cat="county"]').click();
+      await page.waitForFunction(() => document.querySelectorAll('.h-card').length === 50);
       const first = await page.locator('.h-card .h-name').allTextContents(); assert.equal(first.length, 50);
       await page.locator('#heritagePages button').filter({ hasText: '下一页' }).click();
       await page.waitForFunction(firstName => document.querySelector('.h-card .h-name')?.textContent !== firstName, first[0]);
@@ -98,6 +99,8 @@ try {
       });
       await page.locator('#detailClose').click(); await page.locator('#heritageSearchClear').click();
       await check('搜索后清除仍能继续正常翻页', async () => {
+        // A category refresh loads a filtered page from the server.
+        await page.waitForFunction(name => document.querySelector('.h-card .h-name')?.textContent === name, first[0]);
         assert.deepEqual(await page.locator('.h-card .h-name').allTextContents(), first);
         await page.locator('#heritagePages button').filter({ hasText: '下一页' }).click();
         await page.waitForFunction(firstName => document.querySelector('.h-card .h-name')?.textContent !== firstName, first[0]);

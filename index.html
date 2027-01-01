@@ -11,6 +11,11 @@
   <link rel="stylesheet" href="css/v2-map.css">
 </head>
 <body>
+  <aside id="startupHelp" role="status">
+    <span>页面加载较慢，请检查 Wi-Fi 是否需要登录。</span>
+    <a href="./">重新打开</a>
+    <a href="https://lwy9107124035.github.io/longnankejia/" rel="noreferrer">备用入口</a>
+  </aside>
   <div class="app" id="app">
 
     <!-- ======== 顶栏 ======== -->
@@ -79,10 +84,10 @@
         <div class="quick-questions" id="quickQuestions">
           <button class="chip" data-q="什么是客家蓝染？" type="button">蓝染</button>
           <button class="chip" data-q="竹编有什么工艺特色？" type="button">竹编</button>
-          <button class="chip" data-q="客家织带有什么寓意？" type="button">织带</button>
+          <button class="chip" data-q="徐老四传说讲了什么？" type="button">徐老四传说</button>
           <button class="chip" data-q="龙南为什么叫世界围屋之都？" type="button">围屋</button>
           <button class="chip" data-q="客家童谣是什么？" type="button">童谣</button>
-          <button class="chip" data-q="酿豆腐是怎么做的？" type="button">酿豆腐</button>
+          <button class="chip" data-q="土窑鸡是怎么做的？" type="button">土窑鸡</button>
         </div>
         <div class="chat-window" id="chatWindow" aria-live="polite"></div>
         <div class="engine-status" id="engineStatus">回答方式：待提问</div>
@@ -115,7 +120,7 @@
         <div class="h-filter-bar">
           <div class="h-search-row">
           <div class="h-search-box">
-            <input type="search" id="heritageSearch" class="h-search-input" placeholder="🔍 搜索科普卡片（蓝染、竹编、围屋、戏曲…）" autocomplete="off">
+            <input type="search" id="heritageSearch" class="h-search-input" placeholder="🔍 搜索科普卡片（围屋、童谣、竹编…）" autocomplete="off">
             <button type="button" id="heritageSearchClear" class="h-search-clear" hidden>×</button>
           </div>
           <button type="button" class="h-cat-pill" id="heritageRefresh">刷新内容</button>
@@ -124,15 +129,11 @@
             <button type="button" class="pills-scroll-arrow pills-arrow-left" id="heritagePillLeft" aria-label="向左滚动分类" title="向左滚动">‹</button>
             <div class="h-category-pills" id="heritageCatPills">
               <button type="button" class="h-cat-pill active" data-cat="all">全部 <span class="h-pill-count" id="hPillAll"></span></button>
-              <button type="button" class="h-cat-pill" data-cat="custom">✨ 馆藏新增 <span class="h-pill-count" id="hPillCustom"></span></button>
-              <button type="button" class="h-cat-pill" data-cat="craft">🧶 传统技艺</button>
-              <button type="button" class="h-cat-pill" data-cat="arch">🏯 建筑聚落</button>
-              <button type="button" class="h-cat-pill" data-cat="folk">🎭 民俗曲艺</button>
-              <button type="button" class="h-cat-pill" data-cat="food">🍲 客家美食</button>
             </div>
             <button type="button" class="pills-scroll-arrow pills-arrow-right" id="heritagePillRight" aria-label="向右滚动分类" title="向右滚动">›</button>
           </div>
         </div>
+        <p id="scienceArchiveNotice" class="chat-search-empty" hidden>当前为龙南科普公开资料的文字备份，最新内容以正式站同步结果为准。</p>
         <div class="h-sync-notice" id="heritageSyncNotice" role="status"><span id="heritageSyncLabel">正在加载最新馆藏内容…</span> <button type="button" id="heritageSyncRetry">重新加载</button></div>
         <div class="heritage-grid" id="heritageGrid"></div>
         <div id="heritageEmpty" class="h-empty-state" hidden>未找到符合条件的科普条目</div>
@@ -331,6 +332,7 @@
 
       <div class="addr-qr" id="addrQr"></div>
       <div class="addr-row" id="addrRow"></div>
+      <p class="backup-link">Wi-Fi 下打不开时，可试试<a href="https://lwy9107124035.github.io/longnankejia/" target="_blank" rel="noopener noreferrer">备用入口</a>。在线问答仍需连接服务。</p>
     </div>
   </div>
 
@@ -351,37 +353,37 @@
     <div class="admin-panel" id="adminPanel"></div>
   </div>
 
-  <script src="js/secrets.js"></script>
-  <script src="js/config.js"></script>
-  <script src="js/security.js"></script>
-  <script src="js/content-schema.js"></script>
-  <script src="js/video-links.js"></script>
-  <script src="js/media-player.js"></script>
-  <script src="js/store.js"></script>
-  <script src="js/diancang-data.js"></script>
-  <script src="js/knowledge-base.js"></script>
-  <script src="js/answer-engine.js"></script>
-  <script src="js/vendor/qrcode.js"></script>
-  <script src="js/vendor/qrcode-utf8.js"></script>
-  <script src="js/qr.js"></script>
-  <script src="js/vendor/purify.min.js"></script>
-  <script src="js/vendor/fflate.min.js"></script>
-  <script src="js/ui.js"></script>
-  <script src="js/admin.js"></script>
+  <script defer src="js/secrets.js"></script>
+  <script defer src="js/config.js"></script>
+  <script defer src="js/security.js"></script>
+  <script defer src="js/content-schema.js"></script>
+  <script defer src="js/video-links.js"></script>
+  <script defer src="js/media-player.js"></script>
+  <script defer src="js/store.js"></script>
+  <script defer src="js/diancang-data.js"></script>
+  <script defer src="js/knowledge-base.js"></script>
+  <script defer src="js/answer-engine.js"></script>
+  <script defer src="js/vendor/qrcode.js"></script>
+  <script defer src="js/vendor/qrcode-utf8.js"></script>
+  <script defer src="js/qr.js"></script>
+  <script defer src="js/vendor/purify.min.js"></script>
+  <script defer src="js/vendor/fflate.min.js"></script>
+  <script defer src="js/ui.js"></script>
+  <script defer src="js/admin.js"></script>
   <script type="module" src="js/media-upload.js"></script>
-  <script src="js/textures.js"></script>
-  <script src="js/model-references.js"></script>
-  <script src="js/huamao-223-relief.js"></script>
-  <script src="js/models-textiles.js"></script>
-  <script src="js/models-crafts.js"></script>
-  <script src="js/models-place.js"></script>
-  <script src="js/showcase3d.js"></script>
-  <script src="js/diancang.js"></script>
-  <script src="js/data-hometown.js"></script>
-  <script src="js/dialect.js"></script>
-  <script src="js/hometown.js"></script>
-  <script src="js/router.js"></script>
-  <script src="js/voice-input.js"></script>
-  <script src="js/app.js"></script>
+  <script defer src="js/textures.js"></script>
+  <script defer src="js/model-references.js"></script>
+  <script defer src="js/huamao-223-relief.js"></script>
+  <script defer src="js/models-textiles.js"></script>
+  <script defer src="js/models-crafts.js"></script>
+  <script defer src="js/models-place.js"></script>
+  <script defer src="js/showcase3d.js"></script>
+  <script defer src="js/diancang.js"></script>
+  <script defer src="js/data-hometown.js"></script>
+  <script defer src="js/dialect.js"></script>
+  <script defer src="js/hometown.js"></script>
+  <script defer src="js/router.js"></script>
+  <script defer src="js/voice-input.js"></script>
+  <script defer src="js/app.js"></script>
 </body>
 </html>

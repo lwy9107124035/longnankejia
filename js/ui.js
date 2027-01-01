@@ -160,7 +160,7 @@
           // A preview with an empty custom catalog still cites the published science records.
           if (internal && url.origin !== window.location.origin && /^#\/science\?item=kepu-/.test(url.hash)) {
             var catalog = window.Store && window.Store.getCatalog && window.Store.getCatalog();
-            if (catalog && catalog.model && !catalog.counts.kepuCustom) internal = false;
+            if (catalog && catalog.model && !catalog.counts.kepuCustom && !window.Store.useScienceArchive()) internal = false;
           }
           if (internal) {
             if (typeof source.quote === 'string' && source.quote.trim()) {
@@ -372,7 +372,7 @@
       {
         id: 'opera',
         name: '客家戏曲与说唱',
-        category: 'folk',
+        category: '',
         icon: '🎭',
         tag: '表演艺术 · 采茶戏 莲花调',
         accent: '#9B3D5B',
@@ -387,7 +387,7 @@
       {
         id: 'lifecustom',
         name: '人生礼俗',
-        category: 'folk',
+        category: '',
         icon: '🧧',
         tag: '生命礼俗 · 寿诞 子孙袋 花帽 冬头帕',
         accent: '#7A4E9B',
@@ -403,7 +403,7 @@
       {
         id: 'dialect',
         name: '客家方言',
-        category: 'folk',
+        category: '',
         icon: '🗣',
         tag: '语言活化石 · 宁龙片 · 客家话原声',
         accent: '#2E6B6B',
@@ -418,7 +418,7 @@
       {
         id: 'dragonboat',
         name: '龙南龙舟',
-        category: 'folk',
+        category: '',
         icon: '🚣',
         tag: '民俗体育 · 世界最小龙舟赛场 · 传承五百余年',
         accent: '#1F6F8B',
@@ -435,7 +435,7 @@
       {
         id: 'hakkaconvention',
         name: '世界客属恳亲大会',
-        category: 'folk',
+        category: '',
         icon: '🌏',
         tag: '客家纽带 · 始于 1971 · 龙南世客围',
         accent: '#3B6B3A',
@@ -500,13 +500,13 @@
     var eventsBound = false;
     var catalogView = null, searchTimer;
     function galleryView(cards) {
-      var info = window.Store.getCatalog(), initial = !curKeyword && ['all', 'custom'].indexOf(curCat) >= 0;
+      var info = window.Store.getCatalog(), initial = !curKeyword && curCat === 'all';
       var key = curCat + '\n' + curKeyword, revision = window.Store.getSyncStatus().revision, signature = (info.firstPageKeys || []).join('|');
       if (catalogView && catalogView.key === key && catalogView.revision === revision && catalogView.signature === signature) return catalogView;
       var first = new Set((info.firstPageKeys || []).filter(function (key) { return key.indexOf('kepuCustom/') === 0; }).map(function (key) { return key.slice(11); }));
       var buffer = cards.filter(function (card) { return !isCustomCard(card) && matchCategory(card, curCat) && (!curKeyword || ((card.name || '') + (card.tag || '') + (card.detail || '')).toLowerCase().indexOf(curKeyword) >= 0); }).map(function (card) { return card.id; });
       if (initial) buffer = buffer.concat(cards.filter(function (card) { return isCustomCard(card) && first.has(card.id); }).map(function (card) { return card.id; }));
-      catalogView = { key: key, revision: revision, signature: signature, query: curKeyword, category: ['all', 'custom'].indexOf(curCat) >= 0 ? '' : curCat, filter: curCat,
+      catalogView = { key: key, revision: revision, signature: signature, query: curKeyword, category: curCat === 'all' ? '' : curCat, filter: curCat,
         pages: [], index: 0, buffer: buffer, seen: new Set(buffer), cursor: initial ? (info.firstCursors || info.pages).kepuCustom || '' : '', more: initial ? !!(info.firstCursors || info.pages).kepuCustom : true, busy: false };
       if (initial) catalogView.pages.push(catalogView.buffer.splice(0, 50));
       return catalogView;
@@ -538,34 +538,10 @@
     }
 
     function matchCategory(c, cat) {
-      if (!cat || cat === 'all') return true;
-      var isCust = isCustomCard(c);
-      if (cat === 'custom') return isCust;
-
-      // 1. 若卡片带有明确的分类属性，直接以属性严格为准，杜绝跨分类重叠
-      if (c.category) {
-        return c.category === cat;
-      }
-
-      // 2. 自定义卡片若未显式指定 category，基于名称和标签进行精确判定（不跨正文全局模糊匹配）
-      var text = ((c.name || '') + ' ' + (c.tag || '')).toLowerCase();
-      if (cat === 'food') {
-        return /美食|味道|菜|豆腐|米果|珍珠|肉|鱼|汤|酒|粄|茶|酿|饼|酥|糕|宴|小吃/.test(text) && !/戏曲|说唱|方言|龙舟|头帕|织带/.test(c.name);
-      }
-      if (cat === 'arch') {
-        return /围|屋|建筑|城|门|堡|关西|古村|民居|古桥|廊桥/.test(text);
-      }
-      if (cat === 'craft') {
-        return /染|竹|编|织|纸|木|手艺|技艺|器|物|大漆/.test(text) && !/食|豆腐|米果|珍珠|肉|鱼|汤|酒|粄/.test(c.name);
-      }
-      if (cat === 'folk') {
-        return /戏|歌|调|民俗|恳亲|节|曲|乐|会|龙舟|礼俗|方言|童谣/.test(text) && !/食|豆腐|米果|珍珠|肉|鱼|汤|酒|粄/.test(c.name);
-      }
-      return false;
+      return !cat || cat === 'all' || globalThis.HeritageContent.kepuCategory(c) === cat;
     }
 
     var pillScrollerUpdaters = [];
-
     function setupPillScroller(pillsEl, leftBtn, rightBtn) {
       if (!pillsEl) return;
 
@@ -719,13 +695,16 @@
       var rightBtn = document.getElementById('heritagePillRight');
 
       if (pills) {
-        var levels = globalThis.HeritageContent.kepuLevels;
+        var levels = globalThis.HeritageContent.kepuCategories;
         Object.keys(levels).forEach(function (key) {
           var button = document.createElement('button');
           button.type = 'button';
           button.className = 'h-cat-pill';
           button.setAttribute('data-cat', key);
-          button.textContent = levels[key];
+          button.textContent = levels[key] + ' ';
+          var count = document.createElement('span');
+          count.className = 'h-pill-count';
+          button.appendChild(count);
           pills.appendChild(button);
         });
         setupPillScroller(pills, leftBtn, rightBtn);
@@ -735,9 +714,9 @@
         sInput.addEventListener('input', function () {
           curKeyword = sInput.value.trim().toLowerCase();
           catalogView = null; clearTimeout(searchTimer);
-          if (window.Store.getCatalog().model) searchTimer = setTimeout(function () { searchTimer = null; render(); }, 350);
+          if (window.Store.getCatalog().model && !window.Store.useScienceArchive()) searchTimer = setTimeout(function () { searchTimer = null; render(); }, 350);
           if (sClear) sClear.hidden = !curKeyword;
-          if (window.Store.getCatalog().model) return;
+          if (window.Store.getCatalog().model && !window.Store.useScienceArchive()) return;
           render();
         });
       }
@@ -773,14 +752,13 @@
       if (!grid) return;
       bindHeritageEvents();
 
-      var allCards = (window.Store && window.Store.getHeritageCards) ? window.Store.getHeritageCards(CARDS) : CARDS;
-      var loadedCustomCount = allCards.filter(isCustomCard).length;
-      var customCount = window.Store.getCatalog().model ? window.Store.getContentCount('kepuCustom') : loadedCustomCount;
-
-      var pillAll = document.getElementById('hPillAll');
-      if (pillAll) pillAll.textContent = allCards.length - loadedCustomCount + customCount;
-      var pillCustom = document.getElementById('hPillCustom');
-      if (pillCustom) pillCustom.textContent = customCount;
+      var allCards = list();
+      var archive = document.getElementById('scienceArchiveNotice');
+      if (archive) archive.hidden = !window.Store.useScienceArchive();
+      var totals = counts(allCards);
+      document.querySelectorAll('#heritageCatPills [data-cat]').forEach(function (pill) {
+        pill.querySelector('.h-pill-count').textContent = totals[pill.dataset.cat];
+      });
 
       var filtered = allCards.filter(function (c) {
         if (!matchCategory(c, curCat)) return false;
@@ -795,7 +773,7 @@
       if (emptyEl) emptyEl.hidden = filtered.length > 0;
 
       grid.innerHTML = '';
-      var paged = !!window.Store.getCatalog().model;
+      var paged = !!window.Store.getCatalog().model && !window.Store.useScienceArchive();
       var view = paged ? galleryView(allCards) : null;
       if (view && !view.pages.length && !view.busy && !view.failed && !searchTimer) fetchCatalogPage(view, 0);
       var lookup = new Map(allCards.map(function (card) { return [card.id, card]; }));
@@ -808,8 +786,10 @@
         btn.className = 'h-card' + (isCust ? ' is-custom' : '');
         btn.style.setProperty('--card-accent', card.accent || '#2F5D50');
         btn.style.setProperty('--card-bg', card.bg || '#E4EFEA');
+        var category = globalThis.HeritageContent.kepuCategory(card);
+        var level = globalThis.HeritageContent.kepuLevels[category];
         btn.innerHTML =
-          (isCust ? '<span class="h-badge-custom">🌟 馆藏新增</span>' : '') +
+          (level && curCat === 'all' ? '<span class="h-badge-level">' + esc(level) + '</span>' : '') +
           '<div class="h-icon">' + esc(card.icon || '🏮') + '</div>' +
           '<div class="h-name">' + esc(card.name || '未命名') + '</div>' +
           '<div class="h-tag">' + esc(card.tag || '客家非遗') + '</div>';
@@ -822,7 +802,7 @@
       if (nav) nav.remove();
       if (paged) {
         nav = document.createElement('div'); nav.id = 'heritagePages'; nav.className = 'admin-toolbar-row';
-        var info = document.createElement('span'); info.textContent = view.failed ? '读取失败，请点下一页重试' : '馆藏新增 ' + customCount + ' 条 · 每页最多50条'; nav.appendChild(info);
+        var info = document.createElement('span'); info.textContent = view.failed ? '读取失败，请点下一页重试' : '第 ' + (view.index + 1) + ' 页 · 每页最多50条'; nav.appendChild(info);
         ['上一页', '下一页'].forEach(function (label, index) {
           var button = document.createElement('button'); button.className = 'admin-btn-sm'; button.textContent = label;
           button.disabled = view.busy || (index ? !view.pages[view.index + 1] && !view.buffer.length && !view.more : view.index <= 0);
@@ -841,7 +821,10 @@
       render();
     }
 
+    function counts(cards) { return window.Store.getScienceCounts(cards, isCustomCard); }
+
     function list() {
+      if (window.Store && window.Store.useScienceArchive()) return window.Store.getScienceArchive(CARDS);
       return (window.Store && window.Store.getHeritageCards) ? window.Store.getHeritageCards(CARDS) : CARDS;
     }
 
@@ -862,6 +845,7 @@
       init: init,
       render: render,
       list: list,
+      counts: counts,
       isCustomCard: isCustomCard,
       setupPillScroller: setupPillScroller,
       updateAllPillScrollers: updateAllPillScrollers
@@ -1070,7 +1054,7 @@
       bodyEl.innerHTML = formatHeritageDetail(card.detail);
       iconEl.textContent = card.icon;
       iconEl.style.background = card.bg;
-      currentAsk = card.ask || ('请用通俗的话介绍' + card.name + '的特点');
+      currentAsk = card.ask && !/^介绍一下/.test(card.ask) ? card.ask : '介绍一下' + card.name;
       modal.hidden = false;
       if (options && options.quote) {
         var needle = options.quote.replace(/\s+/g, '');
@@ -1128,8 +1112,9 @@
       var hits = [];
 
       // 1. 知识库条目
-      var kbEntries = (window.Store && window.Store.getEntries) ? window.Store.getEntries() : (window.KNOWLEDGE_BASE || []);
+      var kbEntries = (window.Store && window.Store.getAnswerEntries) ? window.Store.getAnswerEntries() : (window.KNOWLEDGE_BASE || []);
       kbEntries.forEach(function (e) {
+        if (e.id.indexOf('live-science-') === 0) return; // The card below opens the original article.
         var t = (e.title || '').toLowerCase();
         var a = (e.answer || '').toLowerCase();
         var kw = Array.isArray(e.keywords) ? e.keywords.join(' ').toLowerCase() : '';
@@ -1168,7 +1153,7 @@
             title: c.name,
             snippet: highlight(String(c.detail || '').replace(/<[^>]+>/g, ''), q),
             card: c,
-            askText: c.ask || ('介绍一下' + c.name),
+            askText: '介绍一下' + c.name,
             score: score
           });
         }
@@ -1299,10 +1284,10 @@
           return;
         }
         var request = ++searchRequest;
-        visibleCount = 20; remoteCursors = {}; remoteError = ''; remoteBusy = !!(window.Store && window.Store.getCatalog().model);
+        visibleCount = 20; remoteCursors = {}; remoteError = ''; remoteBusy = !!(window.Store && window.Store.getCatalog().model && !window.Store.useScienceArchive());
         var hits = search(q);
         renderResults(hits, q);
-        if (window.Store && window.Store.getCatalog().model) {
+        if (window.Store && window.Store.getCatalog().model && !window.Store.useScienceArchive()) {
           clearTimeout(searchTimer);
           searchTimer = setTimeout(function () { loadRemote(q, request, true); }, 300);
         }

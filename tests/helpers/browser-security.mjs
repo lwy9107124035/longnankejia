@@ -106,7 +106,7 @@ export async function runSecurityRegression({ page, Page, BASE, CDP_PORT, ROOT, 
     const recovery = await tabA.evaluate('window.Store.getRecoveryDrafts()', true);
     verify('F02 可以发现另一页面遗留的未上传草稿', recovery.length === 1);
     await tabA.send('Emulation.setDeviceMetricsOverride', { width: 420, height: 900, deviceScaleFactor: 1, mobile: true });
-    await tabA.evaluate("window.App.switchPanel('panelHeritage');document.querySelector('.h-cat-pill[data-cat=\"custom\"]').click()");
+    await tabA.evaluate("window.App.switchPanel('panelHeritage');document.querySelector('.h-cat-pill[data-cat=\"all\"]').click()");
     await shot(tabA, 'security-multi-tab-drafts-preserved');
     await tabA.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: injection.identifier });
     await tabA.evaluate('window.fetch=window.__securityFetch;window.Store.syncWithCloud()', true);

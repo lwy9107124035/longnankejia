@@ -13,3 +13,6 @@
   Cache-Control: no-cache
 /js/*
   Cache-Control: no-cache
+/js/offline/worker.js
+  Service-Worker-Allowed: /
+  Cache-Control: no-cache

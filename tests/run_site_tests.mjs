@@ -1391,13 +1391,13 @@ await page.evaluate(`(() => { window.fetch = window.__origFetch;
       await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
       await page.evaluate(`document.querySelector(${JSON.stringify('[data-edit-kepu="' + ids[0] + '"]')}).click()`);
       check('编辑表单等待完整正文读取后打开', await until(page, `!!document.getElementById('kpDetail')`));
-      check('前后台保留四种主题并增加四个非遗级别', await page.evaluate(`(() => {
-        const opts = [...document.getElementById('kpCategory').options];
+      check('四级非遗紧跟全部，每栏含数量，后台与前台一致', await page.evaluate(`(() => {
+        const opts = [...document.getElementById('kpCategory').options].slice(1);
         const pills = [...document.querySelectorAll('#heritageCatPills [data-cat]')];
-        return opts.map(o => o.value).join() === 'craft,arch,folk,food,national,provincial,municipal,county'
-          && pills.map(p => p.dataset.cat).join() === 'all,custom,' + opts.map(o => o.value).join()
-          && opts.slice(-4).map(o => o.text).join() === '国家级非遗,省级非遗,市级非遗,县级非遗'
-          && pills.slice(-4).every((p,i) => p.textContent === opts[4+i].text);
+        return opts.map(o => o.value).join() === 'national,provincial,municipal,county,arch,folk'
+          && pills.map(p => p.dataset.cat).join() === 'all,' + opts.map(o => o.value).join()
+          && opts.map(o => o.text).join() === '国家级非遗,省级非遗,市级非遗,县级非遗,建筑聚落,客家童谣'
+          && pills.every(p => p.querySelector('.h-pill-count').textContent === String(window.Heritage.list().filter(c => p.dataset.cat === 'all' || c.category === p.dataset.cat).length));
       })()`));
       await page.evaluate(`document.getElementById('kpCategory').value='county';
         document.getElementById('kpDetail').value='编辑只更新当前卡片'; document.getElementById('kpSaveBtn').click()`);
@@ -1406,6 +1406,7 @@ await page.evaluate(`(() => { window.fetch = window.__origFetch;
       await page.evaluate(`document.querySelector('#heritageCatPills [data-cat="county"]').click()`);
       check('手动归入县级非遗后游客端只列出该卡片', await until(page, `
         document.querySelectorAll('#heritageGrid .h-card').length===1 &&
+        document.querySelector('[data-cat="county"] .h-pill-count').textContent==='1' &&
         document.querySelector('#heritageGrid .h-name').textContent===${JSON.stringify(names[0])}`));
       await page.evaluate(`document.querySelector('#heritageCatPills [data-cat="all"]').click()`);
       await page.evaluate(`window.confirm=()=>true; document.querySelector(${JSON.stringify('[data-del-kepu="' + ids[0] + '"]')}).click()`);
@@ -1478,7 +1479,7 @@ await page.evaluate(`(() => { window.fetch = window.__origFetch;
       await phone.send('Page.navigate', { url: BASE + '/index.html#/heritage' });
       await until(phone, `!!window.Store && !!window.Admin`);
       await phone.evaluate(`(async()=>!!(await window.Store.syncWithCloud()))()`, true);
-      check('全新手机无需登录，旧草稿也不阻止显示全部云端馆藏', await phone.evaluate(`window.Store.getSession()===null && window.Store.getHeritageCards([]).length===${originalCount + 61} && Number(document.getElementById('hPillCustom').textContent)===${originalCount + 61}`), JSON.stringify(await phone.evaluate(`({count:window.Store.getHeritageCards([]).length,custom:document.getElementById('hPillCustom').textContent,status:window.Store.getSyncStatus(),session:window.Store.getSession()?.role,legacy:window.Store.getHeritageCards([]).some(c=>c.id==='legacy-draft')})`)));
+      check('全新手机无需登录，旧草稿也不阻止显示全部云端馆藏', await phone.evaluate(`window.Store.getSession()===null && window.Store.getHeritageCards([]).length===${originalCount + 61} && Number(document.getElementById('hPillAll').textContent)===window.Heritage.list().length`), JSON.stringify(await phone.evaluate(`({count:window.Store.getHeritageCards([]).length,all:document.getElementById('hPillAll').textContent,status:window.Store.getSyncStatus(),session:window.Store.getSession()?.role,legacy:window.Store.getHeritageCards([]).some(c=>c.id==='legacy-draft')})`)));
       check('游客读取云端时仍能导出原手机未上传资料', await phone.evaluate(`JSON.parse(window.Store.exportFullBundle()).cloudDraft.kepuCustom.some(c=>c.id==='legacy-draft')`));
       await phone.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
       await phone.evaluate(`document.querySelector('.h-card.is-custom .h-name').closest('button').click()`);
@@ -1487,7 +1488,7 @@ await page.evaluate(`(() => { window.fetch = window.__origFetch;
       check('手机游客详情自动换行分段且没有横向溢出', await phone.evaluate(`document.getElementById('detailBody').querySelectorAll('p').length===2 && document.getElementById('detailBody').querySelectorAll('br').length===1 && document.documentElement.scrollWidth<=window.innerWidth+1`));
       await shot(phone, 'content-sync-phone-paragraphs');
       await phone.evaluate(`(async()=>{const r=await window.Store.verifyLogin('admin123');window.Store.saveSession(r);return !!(await window.Store.syncWithCloud())})()`, true);
-      check('登录后自动合并旧手机独立新增，云端原内容不丢失', await phone.evaluate(`window.Store.getHeritageCards([]).length===${originalCount + 62} && window.Store.getHeritageCards([]).some(c=>c.id==='legacy-draft')`), JSON.stringify(await phone.evaluate(`({count:window.Store.getHeritageCards([]).length,custom:document.getElementById('hPillCustom').textContent,status:window.Store.getSyncStatus(),session:window.Store.getSession()?.role,legacy:window.Store.getHeritageCards([]).some(c=>c.id==='legacy-draft')})`)));
+      check('登录后自动合并旧手机独立新增，云端原内容不丢失', await phone.evaluate(`window.Store.getHeritageCards([]).length===${originalCount + 62} && window.Store.getHeritageCards([]).some(c=>c.id==='legacy-draft')`), JSON.stringify(await phone.evaluate(`({count:window.Store.getHeritageCards([]).length,all:document.getElementById('hPillAll').textContent,status:window.Store.getSyncStatus(),session:window.Store.getSession()?.role,legacy:window.Store.getHeritageCards([]).some(c=>c.id==='legacy-draft')})`)));
       await page.evaluate(`window.Store.addHeritageCard({id:'desktop-extra',name:'另一台设备独立新增'}); window.Store.flushPending()`, true);
       const offlineScript = `window.__onlineFetch=window.fetch;window.fetch=(u,o)=>String(u).includes('/api/admin/sync')?Promise.reject(new Error('offline test')):window.__onlineFetch(u,o);`;
       const offline = await phone.send('Page.addScriptToEvaluateOnNewDocument', { source: offlineScript });
@@ -1499,12 +1500,12 @@ await page.evaluate(`(() => { window.fetch = window.__origFetch;
       check('游客页面明确提示联网失败而不是静默只显示内置条目', await phone.evaluate(`!document.getElementById('heritageSyncNotice').hidden && document.getElementById('heritageSyncLabel').textContent.includes('离线内容')`));
       await phone.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: offline.identifier });
       await phone.evaluate(`window.fetch=window.__onlineFetch; (async()=>!!(await window.Store.syncWithCloud()))()`, true);
-      check('联网后合并双方新增，所有旧内容及草稿均保留', await phone.evaluate(`window.Store.getHeritageCards([]).length===${originalCount + 64} && window.Store.getHeritageCards([]).some(c=>c.id==='desktop-extra') && window.Store.getHeritageCards([]).some(c=>c.id==='offline-draft')`), JSON.stringify(await phone.evaluate(`({count:window.Store.getHeritageCards([]).length,custom:document.getElementById('hPillCustom').textContent,status:window.Store.getSyncStatus(),session:window.Store.getSession()?.role,legacy:window.Store.getHeritageCards([]).some(c=>c.id==='legacy-draft')})`)));
+      check('联网后合并双方新增，所有旧内容及草稿均保留', await phone.evaluate(`window.Store.getHeritageCards([]).length===${originalCount + 64} && window.Store.getHeritageCards([]).some(c=>c.id==='desktop-extra') && window.Store.getHeritageCards([]).some(c=>c.id==='offline-draft')`), JSON.stringify(await phone.evaluate(`({count:window.Store.getHeritageCards([]).length,all:document.getElementById('hPillAll').textContent,status:window.Store.getSyncStatus(),session:window.Store.getSession()?.role,legacy:window.Store.getHeritageCards([]).some(c=>c.id==='legacy-draft')})`)));
       await page.evaluate(`(async()=>!!(await window.Store.syncWithCloud()))()`, true);
       await page.evaluate(`window.Store.deleteHeritageCard('large-card-0'); window.Store.flushPending()`, true);
       await phone.evaluate(`window.Store.logout();`, true);
       await phone.evaluate(`(async()=>!!(await window.Store.syncWithCloud()))()`, true);
-      check('删除只影响指定条目，游客手机与电脑数量一致', await phone.evaluate(`window.Store.getHeritageCards([]).length===${originalCount + 63} && !window.Store.getHeritageCards([]).some(c=>c.id==='large-card-0') && window.Store.getHeritageCards([]).some(c=>c.id==='large-card-1')`), JSON.stringify(await phone.evaluate(`({count:window.Store.getHeritageCards([]).length,custom:document.getElementById('hPillCustom').textContent,status:window.Store.getSyncStatus(),session:window.Store.getSession()?.role,legacy:window.Store.getHeritageCards([]).some(c=>c.id==='legacy-draft')})`)));
+      check('删除只影响指定条目，游客手机与电脑数量一致', await phone.evaluate(`window.Store.getHeritageCards([]).length===${originalCount + 63} && !window.Store.getHeritageCards([]).some(c=>c.id==='large-card-0') && window.Store.getHeritageCards([]).some(c=>c.id==='large-card-1')`), JSON.stringify(await phone.evaluate(`({count:window.Store.getHeritageCards([]).length,all:document.getElementById('hPillAll').textContent,status:window.Store.getSyncStatus(),session:window.Store.getSession()?.role,legacy:window.Store.getHeritageCards([]).some(c=>c.id==='legacy-draft')})`)));
     } finally {
       phone?.ws.close();
       await browser.send('Target.disposeBrowserContext', { browserContextId }); browser.ws.close();

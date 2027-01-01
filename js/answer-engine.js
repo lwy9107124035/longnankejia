@@ -153,8 +153,38 @@
   };
   RulesEngine.prototype.rank = function (question) {
     var self = this, q = cleanQuestion(question), queryTerms = tokens(q), subjects = this.subjects(q);
+    // Generic introductions use the overview; recommendations need actual songs.
+    if (/^(?:给我|请)?(?:推荐|想听|唱|来|列举)(?:几首|一首|一些)?(?:龙南)?(?:客家)?(?:童谣|儿歌)$|^(?:龙南)?(?:客家)?童谣有哪些$/.test(q)) {
+      var songs = this.entries.filter(function (entry) {
+        return /^live-science-/.test(entry.id) && /童谣.*《/.test(entry.title);
+      });
+      if (songs.length) subjects = songs.slice(0, 3).map(function (song) { return song.title; });
+    }
+    var listQuestion = q.match(/^(?:龙南市?|科普页?|龙南科普页?)?(?:有多少(?:个|项|张)?|有哪些|介绍一下|看看|列出)?(国家级|省级|市级|县级)非遗(?:栏目|项目)?(?:都有哪些|有几项|有多少(?:张|个|项)?|有哪些|有什么|有哪些项目|有哪些内容)?(?:呢)?$/);
+    if (listQuestion) {
+      var levelName = listQuestion[1] + '非遗';
+      var index = this.chunks.find(function (chunk) { return chunk.entry.id.indexOf('science-index-') === 0 && chunk.entry.title === levelName; });
+      if (index) {
+        var selectedIndex = Object.assign({}, index, { eligible: true, score: 99 });
+        return { tokens: queryTerms, subjects: [levelName], requestedSubjects: [levelName], scored: [selectedIndex], chunks: [selectedIndex], hit: selectedIndex };
+      }
+    }
     var overviewSubject = q.replace(/^(什么是|何谓|请介绍一下|介绍一下|介绍|讲讲|说说)/, '').replace(/(是什么|吧)$/, '');
     var overviewQuery = this.aliases.some(function (alias) { return overviewSubject === alias.word; });
+    // Only answer catalog placement from the explicit selection on a published card.
+    // A catalog count is not the total number of items on an official heritage list.
+    var placement = /(?:是|属于|归入|列为|算)(?:什么|哪个|哪一|哪|几)(?:级别|级|个等级|种级别)|非遗级别|非遗等级/.test(q);
+    if (placement) {
+      var matches = this.entries.filter(function (entry) {
+        return entry.scienceCategory && (entry.topics || []).some(function (topic) { return subjects.includes(topic); });
+      });
+      if (matches.length === 1 && Object.prototype.hasOwnProperty.call(globalThis.HeritageContent.kepuLevels, matches[0].scienceCategory)) {
+        var record = matches[0], label = globalThis.HeritageContent.kepuLevels[record.scienceCategory];
+        var categoryChunk = { entry: record, topics: record.topics, sources: record.sources,
+          text: '龙南科普页将“' + record.title + '”归入“' + label + '”栏目。', eligible: true, score: 99 };
+        return { tokens: queryTerms, subjects: subjects, requestedSubjects: subjects.slice(), scored: [categoryChunk], chunks: [categoryChunk], hit: categoryChunk };
+      }
+    }
     var requestedSubjects=subjects.slice();
     if(/其他地方|其他地区|别的地方|别处|外地|相近的地方/.test(q)){
       this.entries.forEach(function(entry){if((entry.topics || []).some(function(topic){return subjects.indexOf(topic)!==-1;}))subjects=unique(subjects.concat(entry.relatedTopics || []));});
@@ -212,6 +242,7 @@
     // A chapter's own list can answer “有哪些”. Only expand it for a request
     // for the whole list, never for a narrower question about an exhibit.
     var chapter = ranked.hit && ranked.hit.entry;
+    if (chapter && /^science-index-/.test(chapter.id)) overview = true;
     if (chapter && /^dc-index-ch\d+$/.test(chapter.id)) {
       var listName = cleanQuestion(question).replace(/(?:里|中)?(?:都有哪些|包括哪些|有哪些|有什么)(?:展品|内容|菜品|菜|呢)?/, '');
       overview = overview || [chapter.title].concat(chapter.aliases || []).some(function (name) {

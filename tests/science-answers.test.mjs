@@ -74,3 +74,39 @@ test('retired customs disappear from active collection, science and answer topic
   assert.doesNotMatch(read('js/diancang-data.js'), /迎龙灯|烧瓦塔|走古事/);
   assert.doesNotMatch(read('js/ui.js'), /迎龙灯|烧瓦塔|走古事|name: '岁时节令'/);
 });
+
+test('published cards supersede the backup, including renamed and deleted custom records', async t => {
+  const backend = createAdminBackend(); t.after(() => backend.close());
+  const device = setupEnvironment(backend);
+  vm.runInContext(read('js/knowledge-base.js'), device.sandbox);
+  vm.runInContext(read('js/answer-engine.js'), device.sandbox);
+  const store = device.store;
+  device.window.Heritage = { list: () => store.getHeritageCards([]), counts: cards => store.getScienceCounts(cards, () => true) };
+  const content = structuredClone(globalThis.HeritageContent.defaults);
+  const archive = store.getScienceArchive([]);
+  assert.equal(archive.length, 259);
+  assert.ok(archive.every(card => card.name && card.detail && card.category));
+  const chicken = archive.find(card => card.name === '土窑鸡制作技艺');
+  assert.ok(chicken && !/creatorName|creatorTokenId|data:image/.test(JSON.stringify(archive)));
+  content.kepuCustom = archive;
+  const save = backend.sqlite.prepare("UPDATE admin_state SET value=?,revision=revision+1 WHERE key='content'");
+  save.run(JSON.stringify(content));
+  await store.syncWithCloud();
+  const rules = () => new device.window.AnswerEngine.RulesEngine();
+  const engine = rules();
+  for (const [q, title] of [['土窑鸡怎么做', '土窑鸡制作技艺'], ['介绍一下板凳龙', '板凳龙'], ['介绍一下徐老四', '徐老四传说'],
+    ['客家童谣是什么', '龙南客家童谣'], ['介绍一下客家织布', '客家织布技艺'], ['介绍一下王阳明', '王阳明的故事']]) {
+    assert.equal(engine.rank(q).chunks[0].entry.title, title);
+  }
+  assert.match(engine.rank('省级非遗有哪些').chunks[0].text, /7张卡片.*杨村龙舟赛/);
+  assert.match(engine.rank('杨村龙舟赛是哪个级别').chunks[0].text, /省级非遗/);
+  content.kepuCustom = [ { ...chicken, name: '新发布的记录', detail: '现在只显示修订后的资料。' } ];
+  save.run(JSON.stringify(content));
+  await store.syncWithCloud();
+  assert.equal(rules().rank('介绍新发布的记录').chunks[0].text, '现在只显示修订后的资料。');
+  assert.ok(!store.getAnswerEntries().some(entry => ['土窑鸡制作技艺', '徐老四传说'].includes(entry.title)));
+  content.kepuCustom = [];
+  save.run(JSON.stringify(content));
+  await store.syncWithCloud();
+  assert.ok(!store.getAnswerEntries().some(entry => (entry.sources || []).some(source => source.url?.endsWith(chicken.id))));
+});

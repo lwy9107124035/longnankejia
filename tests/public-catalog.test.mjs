@@ -40,6 +40,14 @@ test('heritage level filters only return explicitly classified cards across page
     ...[...levels, ...topics].map(category => ({ id: 'card-' + category, name: category, category })),
     ...Array.from({ length: 50 }, (_, i) => ({ id: 'national-' + i, name: '分级项目' + i, category: 'national' }))];
   await migrateRecordStorage(backend.db, { value: content, revision: 0 });
+  const firstPage = await (await backend.fetchApi(catalog)).json();
+  assert.equal(firstPage.kepuCustom.length, 50);
+  assert.equal(firstPage.counts.kepuCustom, 59);
+  assert.equal(firstPage.counts['kepuCustom/category/national'], 51);
+  assert.equal(firstPage.counts['kepuCustom/category/other'], 3);
+  for (const key of ['arch', 'folk', 'municipal', 'county', 'provincial']) {
+    assert.equal(firstPage.counts['kepuCustom/category/' + key], 1);
+  }
   const page = (category, cursor = '') => backend.fetchApi('/api/admin/sync?' + new URLSearchParams({
     format: 'records', field: 'kepuCustom', summary: '1', category, cursor
   }));
@@ -246,4 +254,27 @@ test('one thousand isolated Worker reads preserve three same-invitation editors 
   t.diagnostic(JSON.stringify({ localOnly: true, realWorkerRuntime: true, reads: finishedReads, unfinishedAtWriteStart, independentEditorSessions: 3, invitationCount: 1,
     independentSaves: 3, conflictAccepted: 1, conflictRejected: 1, receiptReplays: 5,
     serverWritesDuringReadWindow, saveAcknowledgementsDuringReads: writesAcknowledgedAt <= lastReadFinishedAt }));
+});
+
+test('category totals move with reassignment and deletion, including a pre-counter manifest', async t => {
+  for (const legacy of [false, true]) {
+    const { backend, content } = await fixture(t);
+    if (legacy) backend.sqlite.exec("UPDATE admin_state SET value=json_remove(value,'$.counts.\"kepuCustom/category/other\"') WHERE key='content'");
+    const auth = await backend.call({ action: 'login', credential: 'admin123', clientId: 'category-check' });
+    let card = content.kepuCustom[0];
+    const counts = async () => (await (await backend.fetchApi(catalog)).json()).counts;
+    assert.equal((await counts())['kepuCustom/category/other'], 1);
+    for (const category of ['county', 'national', null]) {
+      const value = category && { ...card, category };
+      const result = await backend.call({ action: 'update_content', changes: [{
+        key: 'kepuCustom/' + card.id, baseHash: await globalThis.HeritageContent.cellHash(card, true), value
+      }] }, auth.data.bearer);
+      assert.equal(result.status, 200);
+      const totals = await counts();
+      assert.equal(totals['kepuCustom/category/' + (card.category || 'other')] || 0, 0);
+      assert.equal(totals.kepuCustom || 0, value ? 1 : 0);
+      if (value) assert.equal(totals['kepuCustom/category/' + category], 1);
+      card = value;
+    }
+  }
 });

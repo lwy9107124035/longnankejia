@@ -180,20 +180,21 @@
     var notice = document.createElement('p'); notice.id = 'sourceStatus'; notice.className = 'chat-search-empty'; notice.setAttribute('role', 'status'); notice.textContent = '正在打开资料…'; panel.prepend(notice);
     try {
       if (name === 'science') {
-        await window.Store.syncWithCloud();
-        if (!window.Store.getSyncStatus().cloudLoaded) throw new Error('云端资料暂时无法读取，请稍后重试。');
+        if (!window.Store.useScienceArchive()) await window.Store.syncWithCloud();
+        var archive = window.Store.useScienceArchive();
+        if (!archive && !window.Store.getSyncStatus().cloudLoaded) throw new Error('云端资料暂时无法读取，请稍后重试。');
         if (request !== sourceRequest) return;
         var cards = window.Heritage.list(), card;
         if (params.item) {
           globalThis.HeritageContent.record({ id: params.item, name: '资料' }, 'kepu', 'source', false);
           card = cards.find(function (item) { return item.id === params.item; });
-          if (window.Store.getCatalog().model) {
+          if (!archive && window.Store.getCatalog().model) {
             var builtin = globalThis.HeritageContent.reserved.kepu.indexOf(params.item) !== -1;
             var current = await window.Store.loadRecord(builtin ? 'kepuEdited' : 'kepuCustom', params.item, { fresh: true });
             card = builtin ? card && Object.assign({}, card, current || {}) : current;
           }
         } else {
-          if (window.Store.getCatalog().model) {
+          if (!archive && window.Store.getCatalog().model) {
             for (var field of ['kepuCustom', 'kepuEdited']) {
               var page = await window.Store.loadContentPage(field, { query: params.title, full: true });
               if (page.cursor) throw new Error('有多条相近资料，请在科普列表中选择。');
@@ -215,6 +216,16 @@
   window.App = { ask: ask, switchPanel: switchPanel, openSource: openSource };
 
   document.addEventListener('DOMContentLoaded', function () {
+    var help = document.getElementById('startupHelp');
+    if (help && window.UI && window.Store && window.AnswerEngine && window.KNOWLEDGE_BASE && window.Router) help.hidden = true;
+    if ('serviceWorker' in navigator && window.isSecureContext &&
+        ['longnankejia.pages.dev', 'codex.longnankejia-dev.pages.dev'].includes(location.hostname)) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('/js/offline/worker.js', { scope: '/' }).catch(function () {
+          // Storage can be unavailable in an embedded browser. Online reading still works.
+        });
+      }, { once: true });
+    }
     try { window.UI.init(); } catch (e) { console.error('UI.init error:', e); }
     bind();
     try { window.Admin.init(); } catch (e) { console.error('Admin.init error:', e); }

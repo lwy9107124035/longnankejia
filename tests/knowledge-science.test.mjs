@@ -50,15 +50,15 @@ test('collection search and knowledge management use the reviewed exhibit texts 
   for (const level of Object.values(schema.kepuLevels)) assert.ok(levels.includes(level));
 });
 
-test('published science adds 217 entries and uses 11 existing IDs while preserving the reviewed menu', () => {
-  assert.equal(entries.length, 320);
+test('published science adds 246 entries and uses 11 existing IDs while preserving the reviewed menu', () => {
+  assert.equal(entries.length, 349);
   assert.equal(new Set(entries.map(entry => entry.id)).size, entries.length);
   assert.ok(!entries.some(entry => entry.id === 'dc-huxingwei'));
-  assert.equal(entries.filter(entry => entry.id.startsWith('kb-science-')).length, 217);
-  assert.equal(scienceTopics.length, 228);
-  assert.equal(new Set(scienceTopics.map(topic => topic.name)).size, 228);
+  assert.equal(entries.filter(entry => entry.id.startsWith('kb-science-')).length, 246);
+  assert.equal(scienceTopics.length, 257);
+  assert.equal(new Set(scienceTopics.map(topic => topic.name)).size, 257);
   assert.equal(scienceTopics.filter(topic => !topic.entry.id.startsWith('kb-science-')).length, 11);
-  assert.equal(scienceTopics.filter(topic => topic.name.includes('童谣')).length, 40);
+  assert.equal(scienceTopics.filter(topic => topic.name.includes('童谣')).length, 41);
   assert.equal(scienceTopics.filter(topic => topic.name === '竹其居围').length, 1);
   for (const { entry } of scienceTopics) {
     assert.ok(entry.answer.trim().length > (entry.title.includes('童谣') ? 35 : 40), entry.title);
@@ -67,7 +67,7 @@ test('published science adds 217 entries and uses 11 existing IDs while preservi
   }
 });
 
-test('all 228 science subjects retrieve their own knowledge entry using the real rules engine', () => {
+test('all 257 science subjects retrieve their own knowledge entry using the real rules engine', () => {
   const engine = new context.window.AnswerEngine.RulesEngine();
   for (const { name, entry } of scienceTopics) {
     const ranked = engine.rank('介绍一下' + name);
@@ -77,7 +77,7 @@ test('all 228 science subjects retrieve their own knowledge entry using the real
 
 test('common name variants retrieve the intended entry without inventing another subject', () => {
   const engine = new context.window.AnswerEngine.RulesEngine();
-  for (const [query, name] of [['启佑堂', '啟佑堂'], ['擂茶', '龙南擂茶制作技艺'], ['龙南杨村龙舟赛', '龙南杨村龙舟赛']]) {
+  for (const [query, name] of [['启佑堂', '啟佑堂'], ['擂茶', '龙南擂茶制作技艺'], ['龙南杨村龙舟赛', '杨村龙舟赛']]) {
     const expected = scienceTopics.find(topic => topic.name === name).entry.id;
     assert.ok(engine.rank('介绍一下' + query).chunks.some(chunk => chunk.entry.id === expected), query);
   }
@@ -94,8 +94,8 @@ test('new builtin knowledge can be edited through the normal schema but cannot c
 });
 
 test('traditional medicine entries retain cultural context without repeating dosage, treatment or manufacturing claims', () => {
-  const medicine = scienceTopics.filter(topic => /渡江烫伤药|全鹿膏炮制技艺/.test(topic.name));
-  assert.equal(medicine.length, 2);
+  const medicine = scienceTopics.filter(topic => /渡江烫伤药|全鹿膏炮制技艺|客家刮痧|龙南黄精炮制技艺|汶龙王氏跌打药/.test(topic.name));
+  assert.equal(medicine.length, 5);
   for (const { entry } of medicine) {
     assert.match(entry.answer, /文化/);
     assert.doesNotMatch(entry.answer, /地榆|大黄|冰片|宰杀|三天三夜|多服久服|无毒/);

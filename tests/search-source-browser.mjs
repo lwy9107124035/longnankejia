@@ -18,6 +18,9 @@ for (const engine of ['chromium', 'webkit']) {
   const fixture = structuredClone(globalThis.HeritageContent.defaults);
   fixture.kepuCustom = Array.from({ length: 105 }, (_, i) => ({ id: 'search-fixture-' + i, name: '合成围屋' + String(i).padStart(3, '0'), detail: '浏览检索用的合成正文。' }));
   fixture.kepuCustom.push({ id: 'search-water', name: '象塘水围', detail: '象塘水围的合成检索正文；仅用于本地自动测试。\n\n这项合成工艺使用合成石料。', ask: '象塘水围有哪些特点？' });
+  // Synced science must no longer fall back to articles absent from the published catalog.
+  fixture.kepuCustom.push({ id: 'search-fang', name: '象塘房围', category: 'arch',
+    detail: '象塘房围位于里仁镇冯湾村，建于清康熙年间（1662—1722年），面阔52米，进深47米。围屋有四排四横，中间是二进式厅堂。' });
   fixture.kbCustom = Array.from({ length: 60 }, (_, i) => ({ id: 'search-knowledge-' + String(i).padStart(3, '0'), title: '合成围屋资料' + i, keywords: ['合成围屋'], answer: '只用于检索的本地合成正文。' }));
   fixture.kbCustom.push({ id: 'zz-remote-craft', title: '合成石砌工艺', topics: ['合成石砌工艺'], keywords: ['合成石砌工艺'], answer: '这项合成工艺使用合成石料。', sources: [{ title: '工艺合成记录', url: 'https://longnankejia.pages.dev/#/science?item=search-water' }] });
   if (records) {

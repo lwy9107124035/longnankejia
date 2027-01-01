@@ -1345,10 +1345,10 @@ input { font-family: inherit; }
   background: var(--primary-deep); color: #FFF8EE; border-color: var(--primary-deep);
   font-weight: 600; box-shadow: 0 2px 6px rgba(31,66,56,0.2);
 }
-.h-pill-count { font-size: 10px; opacity: 0.85; font-variant-numeric: tabular-nums; }
-.h-badge-custom {
+.h-pill-count { margin-left: 2px; font-size: 12px; font-weight: 600; opacity: 0.9; font-variant-numeric: tabular-nums; }
+.h-badge-level {
   position: absolute; top: 8px; right: 8px;
-  background: var(--accent); color: #FFF8EE; font-size: 9px;
+  background: #f8efe2; color: #764414; font-size: 10px;
   font-weight: 600; padding: 1px 6px; border-radius: 999px;
   box-shadow: 0 1px 4px rgba(180,105,43,0.3);
 }
@@ -1559,3 +1559,17 @@ input { font-family: inherit; }
   .admin-header-right { justify-content:flex-end; }
   .admin-header-right button { min-height:36px; }
 }
+
+/* The fallback link must also work if the main script never loads. */
+#startupHelp:not([hidden]) {
+  position: fixed; bottom: calc(14px + env(safe-area-inset-bottom)); left: 50%;
+  transform: translateX(-50%); z-index: 500; width: min(92%, 420px);
+  padding: 14px; background: #fff; color: #25483f; border: 1px solid #adc6bb;
+  border-radius: 14px; box-shadow: 0 6px 28px #20352c26; font-size: 14px; text-align: center;
+  visibility: hidden; animation: show-startup-help 0s 7s forwards;
+}
+@keyframes show-startup-help { to { visibility: visible; } }
+#startupHelp span { display: block; }
+#startupHelp a, .backup-link a { color: #245947; font-weight: 600; text-decoration: underline; }
+#startupHelp a { display: inline-block; padding: 10px 15px 2px; }
+.backup-link { color: #52635b; font-size: 13px; line-height: 1.7; margin-top: 12px; }
