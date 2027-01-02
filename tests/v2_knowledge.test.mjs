@@ -338,3 +338,16 @@ test('when the service rejects its credentials, visitors get original sources wi
   assert.ok(detail.sources.length);
   assert.doesNotMatch(detail.text, /重试|401|HTTP|1662|面阔/);
 });
+
+test('a legend introduction focuses on one story while specific year questions still require the correct sentence', async () => {
+  const s = setup(), engine = s.api();
+  s.setDraft({ parts: [{text: '相传徐老四本名徐名均，在兄弟中排行第四。', evidence: ['1.1']}], gaps: [] });
+  const introduction = await engine.ask('介绍一下徐老四传说');
+  assert.equal(introduction.evidenceChecked, true);
+  assert.match(s.generations[0].body.messages[0].content, /民间故事简介/);
+  s.setDraft({ parts: [{text: '相传徐老四建围耗时29年。', evidence: ['1.1']}], gaps: [] });
+  const unsupported = await engine.ask('徐老四传说中建围花了多少年？');
+  assert.doesNotMatch(s.generations[1].body.messages[0].content, /民间故事简介/);
+  assert.equal(unsupported.route, 'unanswered');
+  assert.equal(s.audits.length, 1);
+});
