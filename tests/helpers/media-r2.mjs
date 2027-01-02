@@ -39,7 +39,7 @@ export async function createMediaRuntime(t, { api = false, persistPath, r2 = tru
       catch (error) { return Response.json({ message: error.message, code: error.code }, { status: error.status || 503 }); }
     } };`;
   const files = ['functions/_lib/admin-uploads.js', 'functions/_lib/admin-media.js', 'js/content-schema.js'];
-  if (api) files.push('functions/api/admin/uploads.js', 'functions/api/admin/sync.js', 'functions/api/media/[id].js', 'functions/_lib/admin-records.js', 'functions/_lib/admin-content.js', 'functions/_lib/admin-history-archive.js', 'functions/_lib/read-limited.js');
+  if (api) files.push('functions/api/admin/uploads.js', 'functions/api/admin/sync.js', 'functions/api/media/[id].js', 'functions/_lib/admin-records.js', 'functions/_lib/admin-content.js', 'functions/_lib/admin-history-archive.js', 'functions/_lib/ai-services.js', 'functions/_lib/read-limited.js');
   const modules = [{ type: 'ESModule', path: path.join(root, 'tests/helpers/media-r2-worker.js'), contents: script },
     ...files.map(file => ({ type: 'ESModule', path: path.join(root, file), contents: fs.readFileSync(path.join(root, file), 'utf8') }))];
   const runtime = createRuntime(t, { modules, modulesRoot: root, d1Databases: ['ADMIN_DB'], r2Buckets:r2 ? ['ADMIN_MEDIA'] : [], bindings: { ADMIN_BOOTSTRAP_PASSWORD: 'admin123' }, ...(persistPath && { resourcePersistencePath: persistPath }) });
