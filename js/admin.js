@@ -1817,6 +1817,102 @@
   }
 
   /* ==================== 5. AI 模型与工作流编排 ==================== */
+  function servicePanel(panel, defaultModel) {
+    var settings;
+    var feedback = panel.querySelector('[role="status"]');
+    var provider = panel.querySelector('#aiProvider');
+    var model = panel.querySelector('#aiServiceModel');
+    var secret = panel.querySelector('#aiServiceSecret');
+    var reset = panel.querySelector('#aiServiceReset');
+    var fields = panel.querySelector('fieldset');
+    var refresh = panel.querySelector('#aiServiceReload');
+    var hint = panel.querySelector('#aiServiceHint');
+    function message(text, state) {
+      feedback.textContent = text;
+      feedback.dataset.state = state || '';
+    }
+    function selected() {
+      return settings.services.find(function (item) { return item.id === provider.value; });
+    }
+    function selectProvider() {
+      secret.value = '';
+      var item = selected();
+      model.replaceChildren();
+      item.models.forEach(function (name) { model.add(new Option(name, name)); });
+      if (provider.value === (settings.provider || 'siliconflow')) {
+        var chosen = settings.model || defaultModel;
+        if (item.models.includes(chosen)) model.value = chosen;
+      }
+      secret.placeholder = item.source === 'missing' ? '填写该服务商的 API 密钥' : '留空沿用，输入新密钥即可替换';
+      hint.textContent = (item.source === 'saved' ? '该服务商已有加密保存的密钥。' :
+        item.source === 'binding' ? '使用站点默认密钥。' : '该服务商需要单独的密钥。') +
+        (item.id === 'siliconflow' ? '更换后问答和语音将共用新密钥。' : '仅切换问答，语音仍由硅基流动提供。');
+      message('');
+    }
+    function showSettings(data) {
+      settings = data;
+      provider.replaceChildren();
+      settings.services.forEach(function (item) { provider.add(new Option(item.label, item.id)); });
+      provider.value = settings.provider || 'siliconflow';
+      selectProvider();
+      panel.querySelector('.ai-current').textContent = (settings.provider ? '当前使用 ' : '站点默认 ') +
+        selected().label + ' · ' + model.value;
+      reset.hidden = !settings.provider;
+      fields.hidden = false;
+      panel.parentElement.querySelector('#aiLegacyModel').hidden = true;
+      panel.parentElement.querySelector('#aiSaveBtn').textContent = '保存讲解参数';
+    }
+    async function run(action) {
+      if (fields.disabled) return;
+      var change = action === 'save' || action === 'test';
+      if (change && !secret.value.trim() && selected().source === 'missing') {
+        message('请先填写该服务商的密钥。', 'error'); secret.focus(); return;
+      }
+      if (action === 'reset' && !confirm('恢复站点默认连接并清除后台保存的所有服务商密钥？')) return;
+      if (action === 'save' && provider.value !== (settings.provider || 'siliconflow') &&
+          !confirm('启用后，访客的文字问题和相关资料将发送至' + selected().label + '。确定切换吗？')) return;
+      fields.disabled = true;
+      refresh.disabled = true;
+      message(action === 'status' ? '正在读取服务设置…' : action === 'reset' ? '正在恢复…' : '正在验证服务连接…');
+      var payload = settings ? { revision: settings.revision } : {};
+      if (change) {
+        payload.provider = provider.value;
+        payload.model = model.value;
+        if (secret.value.trim()) payload.secret = secret.value.trim();
+      }
+      try {
+        var result = await window.Store.aiService(action, payload);
+        if (!panel.isConnected) return;
+        if (action === 'test') {
+          message('连接成功。测试没有更改当前设置。', 'ok');
+        } else {
+          showSettings(result);
+          if (action !== 'status') {
+            if (window.AnswerEngine) window.AnswerEngine.reset();
+            message(action === 'reset' ? '已恢复站点默认连接。' : '连接验证通过，已启用。', 'ok');
+          }
+        }
+      } catch (error) {
+        if (action === 'status' && location.hostname !== 'codex.longnankejia-dev.pages.dev' && error.code === 'AI_SITE_DENIED') {
+          panel.hidden = true; return;
+        }
+        message(error.message || '操作未完成，请重新加载。', 'error');
+      } finally {
+        delete payload.secret;
+        fields.disabled = false;
+        refresh.disabled = false;
+      }
+    }
+    provider.addEventListener('change', selectProvider);
+    model.addEventListener('change', function () { message(''); });
+    secret.addEventListener('input', function () { message(''); });
+    panel.querySelector('#aiServiceTest').addEventListener('click', function () { run('test'); });
+    panel.querySelector('#aiServiceSave').addEventListener('click', function () { run('save'); });
+    reset.addEventListener('click', function () { run('reset'); });
+    refresh.addEventListener('click', function () { run('status'); });
+    run('status');
+  }
+
   function renderAI(body) {
     var canEdit = currentUser && currentUser.role === 'super_admin';
     var apiOvr = window.Store.getApiOverrides();
@@ -1828,12 +1924,12 @@
     body.innerHTML =
       '<div class="admin-form-box">' +
       '  <div class="admin-form-title">问答设置</div>' +
-      '  <label class="admin-label">模型</label>' +
+      '  <div id="aiLegacyModel"><label for="apiModel" class="admin-label">模型</label>' +
       '  <select id="apiModel" class="admin-input">' +
       '    <option value="Qwen/Qwen3-30B-A3B-Instruct-2507"' + (curModel === 'Qwen/Qwen3-30B-A3B-Instruct-2507' ? ' selected' : '') + '>通义千问 Qwen3-30B (垂直非遗推理推荐)</option>' +
       '    <option value="Qwen/Qwen2.5-7B-Instruct"' + (curModel === 'Qwen/Qwen2.5-7B-Instruct' ? ' selected' : '') + '>通义千问 Qwen2.5-7B (轻量高响应)</option>' +
       '    <option value="deepseek-ai/DeepSeek-V3.2"' + (curModel === 'deepseek-ai/DeepSeek-V3.2' ? ' selected' : '') + '>DeepSeek-V3.2 (深度推理通用模型)</option>' +
-      '  </select>' +
+      '  </select></div>' +
       '  <label class="admin-label">虚拟讲解员「阿蓝」人设工作流 (System Prompt)</label>' +
       '  <textarea id="wfPrompt" class="admin-textarea" rows="4">' + esc(wf.systemPrompt) + '</textarea>' +
       '  <div class="admin-form-row" style="margin-top:8px">' +
@@ -1851,6 +1947,28 @@
       '  </div>' +
       '</div>';
 
+    if (canEdit && ['codex.longnankejia-dev.pages.dev', 'localhost', '127.0.0.1'].includes(location.hostname)) {
+      var panel = document.createElement('section');
+      panel.className = 'admin-form-box ai-service';
+      panel.innerHTML =
+        '<div class="admin-form-title">问答服务 <button type="button" class="admin-btn-sm" id="aiServiceReload">重新加载</button></div>' +
+        '<div class="ai-current"></div>' +
+        '<fieldset hidden>' +
+          '<div class="ai-connection-fields"><div><label class="admin-label" for="aiProvider">服务商</label>' +
+          '<select id="aiProvider" class="admin-input"></select></div><div>' +
+          '<label class="admin-label" for="aiServiceModel">问答模型</label>' +
+          '<select id="aiServiceModel" class="admin-input"></select></div></div>' +
+          '<label class="admin-label" for="aiServiceSecret">API 密钥</label>' +
+          '<input class="admin-input" type="password" id="aiServiceSecret" autocomplete="new-password" maxlength="512" autocapitalize="none" spellcheck="false" aria-describedby="aiServiceHint">' +
+          '<p class="admin-hint" id="aiServiceHint"></p>' +
+          '<p class="admin-hint">测试和启用都会发送一条简短测试消息，可能产生少量费用。密钥保存后不再显示。</p>' +
+          '<div class="admin-form-actions"><button type="button" class="admin-btn" id="aiServiceTest">测试连接</button>' +
+          '<button type="button" class="admin-btn admin-btn-primary" id="aiServiceSave">验证并启用</button>' +
+          '<button type="button" class="admin-btn-sm" id="aiServiceReset" hidden>恢复默认</button></div>' +
+        '</fieldset><div role="status" aria-live="polite"></div>';
+      body.prepend(panel);
+      servicePanel(panel, curModel);
+    }
     $('#apiTemp').addEventListener('input', function () {
       this.previousElementSibling.textContent = '生成温度 (Temperature: ' + this.value + ')';
     });
@@ -2547,6 +2665,8 @@
   }
 
   function close() {
+    var secret = $('#aiServiceSecret');
+    if (secret) secret.value = '';
     $('#adminMask').hidden = true;
     refreshFrontEnd();
   }

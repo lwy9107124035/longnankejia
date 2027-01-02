@@ -465,6 +465,7 @@
       return data;
     } catch (error) {
       if (typeof error.code === 'string') throw error;
+      if (body && /^ai_service_/.test(body.action)) throw new Error('未收到服务端确认，请重新加载设置后核对。');
       throw Object.assign(new Error('连接失败，草稿已保留，联网后会重试。'), { code: 'NETWORK_ERROR' });
     } finally { clearTimeout(timer); }
   }
@@ -1636,6 +1637,11 @@
     deleteDialectTrack: deleteDialectTrack,
 
     // AI 模型与工作流
+    // Service credentials only travel in an authenticated, non-retried POST.
+    aiService: function (action, options) {
+      if (!getSession() || getSession().role !== 'super_admin') return Promise.reject(new Error('此操作需要超级管理员权限。'));
+      return cloudRequest(Object.assign({}, options, { action: 'ai_service_' + action }));
+    },
     getApiOverrides: getApiOverrides,
     setApiOverrides: setApiOverrides,
     resetApi: resetApi,

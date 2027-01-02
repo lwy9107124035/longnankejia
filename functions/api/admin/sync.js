@@ -1,5 +1,6 @@
 // Credentials and shared state belong in D1, never in a Worker isolate.
 import { DEFAULTS, validateContent, validateChanges, updatedContent, safeContent, safeAudit, audit, rollback, contributions, applyChanges, restoreOperation, recoveryHistory } from '../../_lib/admin-content.js';
+import { manageService } from '../../_lib/ai-services.js';
 import { readLimited } from '../../_lib/read-limited.js';
 import { storeMedia, migrateD1Media, archiveHistoryMedia, expandHistoryMedia, expandRecordMedia, storeRecordMedia } from '../../_lib/admin-media.js';
 import { recordsManifest, recordManifestFromRow, readRecordState, recordChangeSnapshot, readRecordKinds, readRollbackState, rollbackRecordKeys, writeRecordState, recordMetadata, recordSummarySnapshot, pageRecordSnapshot, recordSnapshot, initialRecordPages, pageRecoveryHistory, pageContributions, recordCounts, publicRecordCounts, searchKnowledgeRecords, MAX_RECORD_BYTES, RecordError } from '../../_lib/admin-records.js';
@@ -382,6 +383,12 @@ async function postData(db, env, request, body, preauthorized) {
   const prefetched=body.action==='update_content'&&preauthorized&&recordManifestFromRow(preauthorized.contentRow);
   let user=prefetched?preauthorized:body.action === 'update_content' ? await measureSave(request, 'save_auth', () => session(db, request, true, true)) : await session(db, request);
   switch (body.action) {
+    case 'ai_service_status':
+    case 'ai_service_test':
+    case 'ai_service_save':
+    case 'ai_service_reset':
+      requireSuper(user);
+      return manageService(request, env, body, ApiError);
     case 'storage_info': {
       requireSuper(user);
       const manifest = await recordsManifest(db);

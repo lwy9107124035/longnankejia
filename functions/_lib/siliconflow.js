@@ -1,13 +1,9 @@
 import { readLimited } from './read-limited.js';
-const CHAT_URL = 'https://api.siliconflow.cn/v1/chat/completions';
+import { services, resolveService, chatPayload } from './ai-services.js';
 const AUDIO_URL = 'https://api.siliconflow.cn/v1/audio/transcriptions';
 const CHAT_LIMIT = 64 * 1024;
 const AUDIO_LIMIT = 8 * 1024 * 1024;
-const CHAT_MODELS = new Set([
-  'Qwen/Qwen2.5-7B-Instruct',
-  'Qwen/Qwen3-30B-A3B-Instruct-2507',
-  'deepseek-ai/DeepSeek-V3.2',
-]);
+const CHAT_MODELS = new Set(services.get('siliconflow').models);
 const PRIMARY_ASR = 'Qwen/Qwen3-ASR-1.7B';
 const BACKUP_ASR = 'FunAudioLLM/SenseVoiceSmall';
 const AUDIO_MODELS = new Set([PRIMARY_ASR, BACKUP_ASR]);
@@ -195,7 +191,10 @@ async function proxyAuthorized(request, context, endpoint) {
     });
   }
   if (rateLimited(request)) return json(429, { error: '请求过于频繁，请稍后再试' });
-  const key = env.SILICONFLOW_API_KEY;
+  let service;
+  try { service = await resolveService(env, endpoint); }
+  catch { return json(503, { error: '暂时无法读取服务配置' }); }
+  const key = service.key;
   if (typeof key !== 'string' || !key.trim()) return json(503, { error: 'AI 服务尚未配置' });
 
   try {
@@ -210,11 +209,7 @@ async function proxyAuthorized(request, context, endpoint) {
       try { parsed = JSON.parse(new TextDecoder().decode(bytes)); }
       catch { return json(400, { error: '请求内容无效' }); }
       if (!validChatBody(parsed)) return json(400, { error: '请求字段或模型不受支持' });
-      // V3.2 defaults to reasoning; museum answers need the final text within the request timeout.
-      if (parsed.model === 'deepseek-ai/DeepSeek-V3.2') parsed.enable_thinking = false;
-      if (['Qwen/Qwen3-30B-A3B-Instruct-2507', 'Qwen/Qwen2.5-7B-Instruct'].includes(parsed.model) &&
-          /^(你是资料核对员|你是馆内讲解员|你是资料一致性审核员)/.test(parsed.messages[0].content)) parsed.response_format = { type: 'json_object' };
-      body = JSON.stringify(parsed);
+      body = JSON.stringify(chatPayload(service.provider, parsed, service.model));
       headers = { 'Content-Type': 'application/json' };
     } else {
       if (!/^multipart\/form-data\s*;/i.test(request.headers.get('Content-Type') || '')) {
@@ -249,7 +244,7 @@ async function proxyAuthorized(request, context, endpoint) {
 
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(endpoint === 'chat' ? 20000 : 30000)]);
     signal.throwIfAborted();
-    const send = () => fetch(endpoint === 'chat' ? CHAT_URL : AUDIO_URL, {
+    const send = () => fetch(endpoint === 'chat' ? service.url : AUDIO_URL, {
       method: 'POST',
       headers: { ...headers, Authorization: `Bearer ${key}` },
       body,
